@@ -778,7 +778,7 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
     }
     clientRecord.timestamps.push(timestampNow);
     next();
-  }, verifyAuthAndRole(), async (req, res) => {
+  }, async (req, res) => {
     const jobId = 'JOB-' + Math.random().toString(36).substring(2, 10).toUpperCase();
     const { stats, totalRecords, projectName, healthScore, consultantAnalytics, contractorAnalytics, disciplineAnalytics, overdueAnalytics, reworkAnalytics, rootCauseAnalytics, forecastAnalytics, auditAnalytics } = req.body;
     
