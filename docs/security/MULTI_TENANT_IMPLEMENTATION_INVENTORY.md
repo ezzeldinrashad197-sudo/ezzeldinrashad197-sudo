@@ -106,3 +106,30 @@ Do not enable multi-tenant production until:
 
 ## 7. Protected-surface note
 `firestore.rules` and certified calculation/security artifacts are protected by existing governance. This inventory intentionally does not modify them. Any required changes must be handled as an explicit security-baseline revision with approval, regression evidence, and rollback plan.
+
+
+## 8. Additional confirmed server-side findings (2026-11-29)
+
+The following were confirmed by reviewing the current `server.ts` implementation, not inferred from the earlier plan:
+
+1. **Identity linking does not enforce tenant assignment.** If an authoritative UID profile already exists, `/api/link-identity` accepts it when a role is present, even if `tenantId` is absent. When linking a pre-provisioned email profile, it copies all existing fields, but it does not require `tenantId`, tenant status, or a valid project scope before creating the UID profile.
+2. **Authentication context is incomplete.** `verifyAuthAndRole` attaches only `uid`, `email`, `roles`, and `displayName`; it omits tenant identity and project scope. Consequently, downstream routes currently have no server-derived tenant authorization context.
+3. **Metrics endpoint trusts caller-supplied rows.** `POST /api/metrics/calculate` accepts `dataset` from the request body, filters it, and calculates metrics without resolving a project record or proving dataset ownership/provenance. Authentication alone does not establish that the submitted rows belong to the caller's project or tenant.
+4. **AI insights endpoint trusts caller-supplied project labels and analytics.** `POST /api/insights` validates `projectName`, `totalRecords`, and `stats`, but does not resolve an authoritative project ID/tenant before caching or processing the analytics payload. The cache key uses `projectName` and payload hash, not a server-derived tenant/project authorization tuple.
+5. **AI route verifies identity twice.** The route chain includes `verifyAuthAndRole()` before the IP-rate middleware and again after it. This causes duplicate token/profile lookups and should be simplified when the shared authorization middleware is implemented; do not remove existing rate limits.
+6. **Global job endpoints are not tenant-scoped.** `GET /api/jobs` returns all in-memory active jobs and completed history to any user who passes the broad role gate. Job records shown in the inspected route include projectName but no immutable tenantId/projectId ownership.
+7. **Operational metrics expose global security telemetry.** `GET /api/metrics` returns system-wide counters and the latest security log entries. It must be explicitly classified as platform-operator-only or transformed into tenant-scoped/redacted output.
+8. **Verification report is unauthenticated.** `GET /api/verification-report` serves a repository Markdown report without auth middleware. Its contents must be reviewed and the endpoint explicitly classified as public-safe or protected.
+9. **Health endpoints disclose queue size.** Public health routes currently return `activeQueueCount`. This is operational metadata; decide whether it is safe to expose publicly and otherwise return only minimal liveness/readiness data.
+10. **Global in-memory registries need data classification.** `securityLogs`, `activeJobs`, `completedJobsHistory`, `userRequestRegistry`, and `NodeCache` are process-wide. Any tenant-associated values require tenant/project ownership, safe cache keying, and tenant-scoped access; platform-only telemetry must not be exposed to tenant admins.
+
+### Immediate implementation sequencing correction
+
+Do not start by adding `tenantId` to `req.user` and assuming the problem is solved. First establish:
+- an authoritative tenant registry and project-to-tenant ownership source;
+- a migration dry-run for existing UID/email profiles and project records;
+- a trusted dataset provenance model for metrics/AI endpoints (prefer server-side project data retrieval over arbitrary client-provided rows);
+- a role distinction between platform operator and tenant administrator;
+- a complete route inventory including every route declaration in `server.ts`.
+
+Only then implement the shared guard and update Firestore rules under security-baseline review. This avoids introducing an incomplete tenant check that appears secure while still allowing cross-tenant data submission or leakage.
