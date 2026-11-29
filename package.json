@@ -39,7 +39,8 @@
     "test:tenant-audit-safety": "tsx scripts/test-tenant-migration-audit-safety.ts",
     "test:tenant-isolation-prototype": "tsx scripts/test-tenant-isolation-prototype.ts",
     "test:tenant-api-policy": "tsx scripts/test-tenant-api-policy.ts",
-    "test:security-self-test-honesty": "node scripts/test-security-self-test-honesty.mjs"
+    "test:security-self-test-honesty": "node scripts/test-security-self-test-honesty.mjs",
+    "test:ai-insights-auth-once": "node scripts/test-ai-insights-auth-once.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.52.0",
