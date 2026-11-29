@@ -577,6 +577,8 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   // --- OBSERVABILITY METRICS & TELEMETRY ACCESS ENDPOINTS (Issue #10) ---
   app.get("/api/metrics", verifyAuthAndRole(["admin", "executive", "pd", "dc"]), (req, res) => {
     const memory = process.memoryUsage();
+    // Operational telemetry is aggregate-only. Security event details remain server-side
+    // until a separately authorized, tenant-scoped audit-log API is implemented.
     res.json({
       uptime: Math.round((Date.now() - systemMetrics.startTime) / 1000),
       metrics: {
@@ -587,8 +589,7 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
           heapTotal: Math.round(memory.heapTotal / 1024 / 1024) + 'MB',
           rss: Math.round(memory.rss / 1024 / 1024) + 'MB',
         }
-      },
-      auditLogs: securityLogs.slice(0, 50)
+      }
     });
   });
 

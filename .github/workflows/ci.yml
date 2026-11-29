@@ -45,6 +45,9 @@ jobs:
       - name: 'Gate 0.8: AI Job Ownership and Per-User Cache Isolation'
         run: npm run test:job-owner-scope
 
+      - name: 'Gate 0.9: Metrics Endpoint Does Not Expose Security Event Details'
+        run: npm run test:metrics-telemetry-privacy
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 

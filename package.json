@@ -41,7 +41,8 @@
     "test:tenant-api-policy": "tsx scripts/test-tenant-api-policy.ts",
     "test:security-self-test-honesty": "node scripts/test-security-self-test-honesty.mjs",
     "test:ai-insights-auth-once": "node scripts/test-ai-insights-auth-once.mjs",
-    "test:job-owner-scope": "node scripts/test-job-owner-scope.mjs"
+    "test:job-owner-scope": "node scripts/test-job-owner-scope.mjs",
+    "test:metrics-telemetry-privacy": "node scripts/test-metrics-telemetry-privacy.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.52.0",
