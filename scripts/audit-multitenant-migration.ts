@@ -147,8 +147,10 @@ async function main() {
     summary.documents = await scanCollection(collectionName, (snapshot) => {
       const data = snapshot.data();
       const directTenant = normalized(data.tenantId);
-      const projectIdValue = normalized(data.projectId) ||
-        (collectionName === "project_stats" ? snapshot.id : "");
+      // Never assume a project_stats document ID is a project ID.
+      // Until the live schema is confirmed, only an explicit projectId field
+      // is accepted as an ownership link; missing links remain unresolved.
+      const projectIdValue = normalized(data.projectId);
       const projectTenant = projectIdValue ? projectTenantById.get(projectIdValue) || "" : "";
       const userTenant = collectionName === "audit_logs"
         ? userTenantById.get(normalized(data.userId)) || ""
