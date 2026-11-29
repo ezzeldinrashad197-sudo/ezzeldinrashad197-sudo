@@ -19,7 +19,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+
+      # Temporary bootstrap: the repository currently has no committed npm lockfile.
+      # Generate one in the runner so the strict npm ci install below can execute.
+      # A reviewed package-lock.json should be committed to make dependency resolution reproducible.
+      - name: Bootstrap npm lockfile for this CI run
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Setup Java Runtime for Firebase Emulator Suite
         uses: actions/setup-java@v4
