@@ -659,9 +659,15 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   });
 
   app.get("/api/jobs", verifyAuthAndRole(["admin", "executive", "pd", "dc"]), (req, res) => {
+    const ownerUid = (req as any).user?.uid;
+    if (!ownerUid) {
+      return res.status(401).json({ error: "Authenticated user context is required." });
+    }
+
+    // Interim user-level isolation only; this is not a substitute for tenant/project authorization.
     res.json({
-      activeJobs: Array.from(activeJobs.values()),
-      history: completedJobsHistory
+      activeJobs: Array.from(activeJobs.values()).filter((job: any) => job.ownerUid === ownerUid),
+      history: completedJobsHistory.filter((job: any) => job.ownerUid === ownerUid)
     });
   });
 
@@ -752,6 +758,10 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   });
 
   app.post("/api/insights", aiLimiter, verifyAuthAndRole(), async (req, res, next) => {
+    const ownerUid = (req as any).user?.uid;
+    if (!ownerUid) {
+      return res.status(401).json({ error: "Authenticated user context is required." });
+    }
     // Fine-grained per-IP rate limiting
     const clientIp = req.ip || "unmapped-gateway-client";
     const timestampNow = Date.now();
@@ -857,7 +867,8 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
       };
 
       const crypto = await import('crypto');
-      const cacheKey = `insights_${projectName}_${crypto.createHash('md5').update(payloadString).digest('hex')}`;
+      // Interim per-user cache isolation; authoritative tenant/project binding remains a release blocker.
+      const cacheKey = `insights_${ownerUid}_${projectName}_${crypto.createHash('md5').update(payloadString).digest('hex')}`;
       const cachedInsights = cache.get(cacheKey);
       if (cachedInsights) {
         systemMetrics.cacheHits++;
@@ -871,6 +882,7 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
       // Track active queue jobs (Issue #7)
       const jobRecord = {
         id: jobId,
+        ownerUid,
         type: 'ai_insights',
         projectName,
         status: 'running',

@@ -42,6 +42,9 @@ jobs:
       - name: 'Gate 0.7: AI Insights Single Identity Verification'
         run: npm run test:ai-insights-auth-once
 
+      - name: 'Gate 0.8: AI Job Ownership and Per-User Cache Isolation'
+        run: npm run test:job-owner-scope
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 
