@@ -709,6 +709,11 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
           name: "Dynamic Domain Sandbox Bounds", 
           passed: allowedOrigins.length > 0, 
           criteria: "Origin validation controls restrict cross-origin requests to verified deployment environments." 
+        },
+        {
+          name: "Multi-Tenant Data Isolation Enforcement",
+          passed: false,
+          criteria: "NOT VERIFIED: tenant authorization is not yet wired into the production Express routes and the active Firestore rules. Prototype policy and separate emulator rules do not establish production enforcement."
         }
       ];
 
@@ -718,10 +723,10 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
 
       res.json({
         timestamp: new Date().toISOString(),
-        testSuite: "StructuSight Enterprise Security-Self-Test Suite v2.1",
+        testSuite: "StructuSight Enterprise Security-Self-Test Suite v2.2",
         overallPassed: allPassed,
         summary: allPassed 
-          ? "All 6 runtime security assertions verified. System is in COMPLIANT state."
+          ? "All runtime security assertions verified. System is in COMPLIANT state."
           : `${results.length - passedCount} security assertions failed.`,
         results
       });
