@@ -78,6 +78,9 @@ jobs:
       - name: 'Gate 15: Chapter 16 / ER-013 Backend Metrics Calculation Engine'
         run: npm run test:er013
 
+      - name: 'Gate 22: Authoritative NCR Source Workbook Forensic Reconciliation'
+        run: npm run test:ncr-authoritative
+
       - name: 'Gate 16: End-to-End Integration & Golden Dataset Parity (0 Variance)'
         run: npm run run-integration-tests
 
