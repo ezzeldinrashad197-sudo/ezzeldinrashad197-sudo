@@ -33,6 +33,9 @@ jobs:
       - name: 'Gate 0: Engineering Remediation & Legacy Runtime Audit'
         run: npm run remediation-audit
 
+      - name: 'Gate 0.5: Tenant Migration Audit Fail-Closed Safety'
+        run: npm run test:tenant-audit-safety
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 
