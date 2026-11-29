@@ -43,7 +43,7 @@ async function main() {
     performanceFailures.forEach(failure => console.error(`- ${failure}`));
   }
   if (verificationFailures > 0) {
-    console.error(`\\nVERIFICATION GATE FAILED: ${verificationFailures} test(s) failed.`);
+    console.error(`\nVERIFICATION GATE FAILED: ${verificationFailures} test(s) failed.`);
   }
 
   // Generate artifacts even on failure so the CI run retains diagnostic evidence.
