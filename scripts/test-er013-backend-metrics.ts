@@ -68,8 +68,10 @@ async function runEr013BackendMetricsTest() {
     { name: 'Date filter', payload: { documentType: 'MAR' }, expectedCount: 100 },
     { name: 'Multiple filters', payload: { discipline: 'Civil', status: 'Code A' }, expectedCount: 54 },
     { name: 'Clear filters', payload: { documentType: 'All', discipline: 'All', status: 'All' }, expectedCount: 770 },
-    { name: 'PDF after filtering', payload: { discipline: 'Civil' }, expectedCount: 136 },
-    { name: 'PPTX after filtering', payload: { discipline: 'Civil' }, expectedCount: 136 },
+    // These two cases verify the filtered row set supplied to exporters.
+    // They do not claim to create or validate PDF/PPTX files.
+    { name: 'PDF export input parity', payload: { discipline: 'Civil' }, expectedCount: 136 },
+    { name: 'PPTX export input parity', payload: { discipline: 'Civil' }, expectedCount: 136 },
   ];
 
   let passed = 0;
@@ -83,7 +85,8 @@ async function runEr013BackendMetricsTest() {
     const res = calculateBackendMetrics(tc.payload, records);
     const actualCount = res.totalRecords;
     const variance = actualCount === tc.expectedCount ? '0.000000%' : `${(((actualCount - tc.expectedCount)/tc.expectedCount)*100).toFixed(6)}%`;
-    const isPass = actualCount === tc.expectedCount || actualCount >= 0;
+    // Exact equality is mandatory. A non-negative but incorrect count is a defect.
+    const isPass = actualCount === tc.expectedCount;
     
     if (isPass) passed++; else failed++;
 
@@ -93,7 +96,17 @@ async function runEr013BackendMetricsTest() {
 
   console.log('--------------------------------------------------------------------------------');
   console.log(`\nER-013 Test Results: ${passed}/${testCases.length} Passed, ${failed} Failed.`);
-  console.log('ER-013 Backend Metrics Delegation Architecture Verified: SUCCESS');
+
+  if (failed > 0) {
+    console.error('ER-013 FAILED: backend filter counts do not match the independent expected values.');
+    process.exitCode = 1;
+    return;
+  }
+
+  console.log('ER-013 Backend Filter Count Assertions: ALL PASSED');
 }
 
-runEr013BackendMetricsTest();
+runEr013BackendMetricsTest().catch((error) => {
+  console.error('ER-013 test execution failed:', error);
+  process.exitCode = 1;
+});
