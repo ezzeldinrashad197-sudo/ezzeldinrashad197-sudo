@@ -2,13 +2,14 @@ import { generateExpandedGoldenDataset } from '../src/utils/calculationVerificat
 
 async function runEr013BackendMetricsTest() {
   console.log('================================================================================');
-  console.log('STRUCTUSIGHT — ER-013 BACKEND METRICS DELEGATION TEST MATRIX');
+  console.log('STRUCTUSIGHT — ER-013 FILTER SIMULATION COUNT TEST MATRIX');
   console.log('================================================================================');
 
   const records = generateExpandedGoldenDataset();
   console.log(`Loaded Golden Dataset: ${records.length} records`);
 
-  // Server-side calculation function mirror matching server.ts
+  // Local filter simulation mirroring selected server.ts filter predicates.
+  // This is NOT an HTTP/API integration test and does not execute the live backend route.
   const calculateBackendMetrics = (filters: any, dataset: any[]) => {
     const filterOpt = (val: string | undefined, filterVal: string) => {
       if (!filterVal || filterVal === 'All') return true;
@@ -103,7 +104,7 @@ async function runEr013BackendMetricsTest() {
     return;
   }
 
-  console.log('ER-013 Backend Filter Count Assertions: ALL PASSED');
+  console.log('ER-013 Filter Simulation Count Assertions: ALL PASSED');
 }
 
 runEr013BackendMetricsTest().catch((error) => {
