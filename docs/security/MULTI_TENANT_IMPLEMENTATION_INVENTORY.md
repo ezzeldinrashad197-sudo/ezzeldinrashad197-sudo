@@ -133,3 +133,26 @@ Do not start by adding `tenantId` to `req.user` and assuming the problem is solv
 - a complete route inventory including every route declaration in `server.ts`.
 
 Only then implement the shared guard and update Firestore rules under security-baseline review. This avoids introducing an incomplete tenant check that appears secure while still allowing cross-tenant data submission or leakage.
+
+
+## 9. Firestore rule and client identity-flow confirmation (2026-11-29)
+
+Further direct inspection of `firestore.rules`, `src/firebase.ts`, and `scripts/test-firestore-rules-runtime.ts` confirms:
+
+- The self-created default viewer profile rule explicitly requires the new profile to omit `tenantId`, `projectScope`, `authorizedProjects`, and other authorization fields. This is compatible with the legacy single-tenant onboarding assumption, but not with fail-closed multi-tenant onboarding until a controlled tenant assignment step exists.
+- The pre-provisioned email-to-UID profile linking rule permits `tenantId` and `projectScope` to be absent on the source profile; if supplied on the new UID profile, they must match the email profile. The rule does not require either field to exist.
+- The `isAdmin()` helper grants broad access to roles `all`, `executive`, and `admin`, or any UID present in the global `admins/{uid}` collection. This is a global authorization bypass relative to tenant isolation unless these identities are explicitly designated as platform operators and audited.
+- `isAdminOrProjectMember(projectId)` does not load `projects/{projectId}` or compare its `tenantId` to the signed-in user's tenant. A user with a matching projectScope value can pass the project membership predicate without a tenant equality check.
+- The Firestore runtime test's case 14 denies reading `project_stats/P-999` because it is outside the test user's projectScope. It does not establish a tenant mismatch test: the fixture uses a single tenant label (`tenant-structusight`) and has no paired tenant-B project fixture.
+- `src/firebase.ts` uses Firebase Auth `currentUser.tenantId` only in diagnostic error metadata. The application authorization helper `getCurrentUserProjectScope()` reads projectScope from the Firestore profile but does not retrieve/validate a tenant registry or project ownership. Firebase Authentication tenantId, if any, must not be confused with the application's business-tenant identifier without an explicit mapping.
+
+### Required test additions before changing the security baseline
+
+1. Create fixture tenant A and tenant B with distinct tenant registry records.
+2. Create project documents with explicit tenant ownership; include same project key in isolated fixture databases or use distinct project IDs plus a spoofed scope attempt where Firestore document IDs cannot overlap.
+3. Verify tenant A user cannot read/write tenant B `projects`, `project_stats`, `analytics`, or `reports`, even if a malicious profile fixture contains the other project's ID in projectScope.
+4. Verify a tenant admin is not globally privileged and a platform admin is only privileged through a separate explicit claim/profile capability.
+5. Verify viewer onboarding and email linking reject missing/unknown/inactive tenant assignments once the approved provisioning workflow is in place.
+6. Verify profile updates cannot alter tenant ownership and project creation binds tenantId from trusted server context rather than client input.
+
+No protected Firestore rule or client auth code was changed. These are additional release blockers and test requirements, not a claim that tenant isolation is implemented.
