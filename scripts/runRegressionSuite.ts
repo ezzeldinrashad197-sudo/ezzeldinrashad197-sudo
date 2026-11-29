@@ -88,12 +88,15 @@ async function main() {
     modulesCovered: Object.keys(results.moduleBreakdown),
     totalTestsRun: results.totalTests,
     passedPercentage: parseFloat(results.zeroVarianceComplianceRate),
-    businessRuleCoveragePct: 100,
-    decisionBranchCoveragePct: 100,
-    verificationCoveragePct: 100,
-    statementCoveragePct: 100,
-    branchCoveragePct: 100,
-    functionCoveragePct: 100,
+    // This suite does not collect instrumented code-coverage data.
+    // Never publish hard-coded 100% coverage claims as measured evidence.
+    coverageMeasurement: 'NOT_INSTRUMENTED',
+    businessRuleCoveragePct: null,
+    decisionBranchCoveragePct: null,
+    verificationCoveragePct: null,
+    statementCoveragePct: null,
+    branchCoveragePct: null,
+    functionCoveragePct: null,
     acceptance: {
       passed: suitePassed,
       verificationFailures,
