@@ -39,6 +39,9 @@ jobs:
       - name: 'Gate 0.6: Security Self-Test Cannot Claim Unverified Tenant Compliance'
         run: npm run test:security-self-test-honesty
 
+      - name: 'Gate 0.7: AI Insights Single Identity Verification'
+        run: npm run test:ai-insights-auth-once
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 
