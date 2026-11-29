@@ -52,7 +52,7 @@ const cases: Array<{ name: string; uid?: string | null; projectId?: string | nul
 let failures = 0;
 for (const testCase of cases) {
   const result = await authorizeTenantProject(testCase.uid, testCase.projectId, repository);
-  const actual = result.allowed ? "ALLOW" : result.reason;
+  const actual = result.allowed === true ? "ALLOW" : result.reason;
   if (actual !== testCase.expected) {
     failures++;
     console.error(`[FAIL] ${testCase.name}: expected ${testCase.expected}, got ${actual}`);
