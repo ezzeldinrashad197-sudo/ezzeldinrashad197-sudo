@@ -160,7 +160,9 @@ async function run() {
   // 5. Test node server.ts in Production Mode (Ensures clean delegation without double-start)
   console.log('\n--- SECTION 5: NODE SERVER.TS PRODUCTION EXECUTION AUDIT ---');
   const tsTestPort = 31985;
-  const startTsProd = spawn('node', ['server.ts'], {
+  // Node's native TS stripping does not resolve this project's extensionless TS imports.
+  // Load tsx explicitly, then exercise server.ts production delegation to dist/server.cjs.
+  const startTsProd = spawn('node', ['--import', 'tsx', 'server.ts'], {
     env: { ...process.env, NODE_ENV: 'production', PORT: String(tsTestPort) },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -173,13 +175,13 @@ async function run() {
 
   try {
     const tsListenMatches = (tsOutput.match(/Server running on http:\/\/0\.0\.0\.0/g) || []).length;
-    assert(tsListenMatches === 1, `node server.ts in production initialized exactly once (Listen logged: ${tsListenMatches} time)`);
+    assert(tsListenMatches === 1, `node --import tsx server.ts in production initialized exactly once (Listen logged: ${tsListenMatches} time)`);
 
     const tsRootRes = await fetch(`http://127.0.0.1:${tsTestPort}/`);
-    assert(tsRootRes.status === 200, `node server.ts GET / returned HTTP 200 OK`);
+    assert(tsRootRes.status === 200, `node --import tsx server.ts GET / returned HTTP 200 OK`);
 
     const tsHealthRes = await fetch(`http://127.0.0.1:${tsTestPort}/healthz`);
-    assert(tsHealthRes.status === 200, `node server.ts GET /healthz returned HTTP 200 OK`);
+    assert(tsHealthRes.status === 200, `node --import tsx server.ts GET /healthz returned HTTP 200 OK`);
   } finally {
     startTsProd.kill('SIGTERM');
   }
