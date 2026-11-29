@@ -1,4 +1,5 @@
 import { generateExpandedGoldenDataset } from '../src/utils/calculationVerificationEngine';
+import { applyMetricsFilters } from '../src/utils/metricsFilters';
 
 async function runEr013BackendMetricsTest() {
   console.log('================================================================================');
@@ -8,56 +9,11 @@ async function runEr013BackendMetricsTest() {
   const records = generateExpandedGoldenDataset();
   console.log(`Loaded Golden Dataset: ${records.length} records`);
 
-  // Local filter simulation mirroring selected server.ts filter predicates.
-  // This is NOT an HTTP/API integration test and does not execute the live backend route.
+  // Exercise the exact shared filter implementation called by the production API route.
+  // HTTP/auth/API serialization and generated PDF/PPTX output remain separate integration coverage.
   const calculateBackendMetrics = (filters: any, dataset: any[]) => {
-    const filterOpt = (val: string | undefined, filterVal: string) => {
-      if (!filterVal || filterVal === 'All') return true;
-      if (!val) return false;
-      const rv = String(val).trim().toUpperCase();
-      const fv = String(filterVal).trim().toUpperCase();
-      return rv === fv || rv.startsWith(fv) || fv.startsWith(rv) || rv.includes(fv) || fv.includes(rv);
-    };
-
-    const filtered = dataset.filter((row: any) => {
-      if (filters?.documentType && filters.documentType !== 'All') {
-        const target = filters.documentType.toUpperCase().trim();
-        const wf = (row.workflowFamily || '').toUpperCase().trim();
-        let dt = (row.documentType || row.logType || "GENERAL").toUpperCase().trim();
-        const docNo = (row.docNo || '').toUpperCase().trim();
-        const prefix = dt.split('-')[0].trim();
-        const isRowABD = wf === 'ABD' || dt.startsWith('ABD') || dt.includes('AS-BUILT') || dt.includes('AS BUILT') || docNo.startsWith('ABD-');
-
-        if (target === 'ABD') {
-          if (!isRowABD) return false;
-        } else if (target === 'SDW' || target === 'SHD') {
-          if (isRowABD) return false;
-          const matchesWf = wf === 'SDW' || wf === 'SHD';
-          const matchesPrefix = prefix === 'SDW' || prefix === 'SHD' || docNo.startsWith('SDW-') || docNo.startsWith('SHD-');
-          const matchesDt = dt.includes('SDW') || dt.includes('SHD') || dt.includes('SHOP');
-          if (!matchesWf && !matchesPrefix && !matchesDt) return false;
-        } else {
-          const matchesWf = wf === target || (target === "LTR" && wf === "LETTER");
-          const matchesPrefix = prefix === target || docNo.startsWith(`${target}-`);
-          const matchesDt = dt.startsWith(target) || dt.includes(target);
-          const matchesKeywords = (target === 'LTR' && (dt.includes('CORRES') || dt.includes('LETTER')));
-          if (!matchesWf && !matchesPrefix && !matchesDt && !matchesKeywords) return false;
-        }
-      }
-      if (filters?.discipline && !filterOpt(row.discipline, filters.discipline)) return false;
-      if (filters?.contractor && !filterOpt(row.contractor, filters.contractor)) return false;
-      if (filters?.consultant && !filterOpt(row.consultant, filters.consultant)) return false;
-      if (filters?.logType && !filterOpt(row.logType, filters.logType)) return false;
-      if (filters?.status && !filterOpt(row.status, filters.status)) return false;
-      if (filters?.area && !filterOpt(row.area, filters.area)) return false;
-      if (filters?.tradeSystem && !filterOpt(row.tradeSystem, filters.tradeSystem)) return false;
-      return true;
-    });
-
-    return {
-      totalRecords: filtered.length,
-      sampleRecords: filtered
-    };
+    const filtered = applyMetricsFilters(dataset, filters);
+    return { totalRecords: filtered.length, sampleRecords: filtered };
   };
 
   const testCases = [
