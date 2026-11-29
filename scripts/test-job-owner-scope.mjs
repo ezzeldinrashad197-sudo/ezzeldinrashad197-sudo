@@ -13,8 +13,15 @@ assert.match(jobsRoute[0], /Interim user-level isolation only/, "scope limitatio
 const insightsRouteStart = server.indexOf('app.post("/api/insights"');
 assert.notEqual(insightsRouteStart, -1, "AI insights route must exist");
 const insightsRoute = server.slice(insightsRouteStart);
-assert.match(insightsRoute, /const ownerUid = \(req as any\)\.user\?\.uid/, "AI route must derive owner from verified request context");
+const secondHandlerStart = insightsRoute.indexOf("}, async (req, res) => {");
+assert.notEqual(secondHandlerStart, -1, "AI route second handler must exist");
+const aiExecutionHandler = insightsRoute.slice(secondHandlerStart);
+assert.match(aiExecutionHandler, /const ownerUid = \(req as any\)\.user\?\.uid/, "AI execution handler must derive owner from verified request context");
 assert.match(insightsRoute, /insights_\$\{ownerUid\}_\$\{projectName\}/, "AI cache key must be user-scoped");
 assert.match(insightsRoute, /ownerUid,\s*type: 'ai_insights'/, "AI jobs must persist owner UID");
 
-console.log("Job owner-scope source regression checks: 7 passed, 0 failed.");
+const authDeclaration = server.indexOf("const verifyAuthAndRole =");
+const verificationRoute = server.indexOf('app.get("/api/verification-report"');
+assert.ok(authDeclaration >= 0 && verificationRoute > authDeclaration, "verification report must be registered after auth middleware initialization");
+
+console.log("Job owner-scope source regression checks: 8 passed, 0 failed.");

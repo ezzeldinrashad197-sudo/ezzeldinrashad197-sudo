@@ -274,16 +274,6 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
     });
   });
 
-  app.get("/api/verification-report", verifyAuthAndRole(["admin", "executive"]), (_req, res) => {
-    const reportPath = path.resolve(process.cwd(), "src/docs/STRUCTUSIGHT_ENGINEERING_VERIFICATION_AND_GATE_STATUS_REPORT_2026-10-14.md");
-    if (fs.existsSync(reportPath)) {
-      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-      res.sendFile(reportPath);
-    } else {
-      res.status(404).send("Report not found");
-    }
-  });
-
   // --- TOKEN VERIFICATION & RBAC MIDDLEWARE HELPERS ---
   const verifyAuthAndRole = (allowedRoles?: string[]) => {
     return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -386,6 +376,17 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
       }
     };
   };
+
+  // Internal verification report is registered only after the auth middleware is initialized.
+  app.get("/api/verification-report", verifyAuthAndRole(["admin", "executive"]), (_req, res) => {
+    const reportPath = path.resolve(process.cwd(), "src/docs/STRUCTUSIGHT_ENGINEERING_VERIFICATION_AND_GATE_STATUS_REPORT_2026-10-14.md");
+    if (fs.existsSync(reportPath)) {
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.sendFile(reportPath);
+    } else {
+      res.status(404).send("Report not found");
+    }
+  });
 
   // --- TRUSTED SERVER-SIDE IDENTITY LINKING ENDPOINT ---
   app.post("/api/link-identity", linkIdentityLimiter, async (req, res) => {
@@ -789,6 +790,11 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
     clientRecord.timestamps.push(timestampNow);
     next();
   }, async (req, res) => {
+    // Express invokes this as a separate handler; derive the owner again from verified auth context.
+    const ownerUid = (req as any).user?.uid;
+    if (!ownerUid) {
+      return res.status(401).json({ error: "Authenticated user context is required." });
+    }
     const jobId = 'JOB-' + Math.random().toString(36).substring(2, 10).toUpperCase();
     const { stats, totalRecords, projectName, healthScore, consultantAnalytics, contractorAnalytics, disciplineAnalytics, overdueAnalytics, reworkAnalytics, rootCauseAnalytics, forecastAnalytics, auditAnalytics } = req.body;
     
