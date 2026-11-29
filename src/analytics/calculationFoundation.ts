@@ -831,6 +831,86 @@ export const isEntityOverdue = (
  * Dimension 3:
  *   Historical rejection events vs resolved current entities
  */
+/**
+ * KPI-only revision resolver.
+ *
+ * The full processRevisionEngine intentionally returns sorted history arrays
+ * for audit/report consumers. KPI aggregation needs only the first row at the
+ * maximum revision, the statuses at that revision, and whether any historical
+ * row was rejected. Avoiding history sorting and duplicate array materialization
+ * here preserves those semantics while reducing work on large datasets.
+ */
+function processRevisionEngineForKpis(
+  rows: SubmittalRow[],
+  asOfDate?: string
+) {
+  type StatusCategory = ReturnType<typeof getStatusCodeCategory>;
+  type RevisionState = {
+    latest: SubmittalRow;
+    maxWeight: number;
+    latestStatuses: StatusCategory[];
+    hasRejection: boolean;
+  };
+
+  const groups = new Map<string, RevisionState>();
+  const cutoffTime = parseDateTimestamp(asOfDate);
+
+  rows.forEach(row => {
+    if (cutoffTime > 0 && row.submissionDate) {
+      const subTime = parseDateTimestamp(row.submissionDate);
+      if (subTime > cutoffTime) return;
+    }
+
+    const key = getDocumentIdentityKey(row);
+    const weight = getRevisionWeight(extractRevisionRaw(row));
+    const category = getStatusCodeCategory(row);
+    const isRejection =
+      category === 'REJECTED_OPEN' ||
+      category === 'REJECTED_CLOSED';
+
+    const current = groups.get(key);
+    if (!current) {
+      groups.set(key, {
+        latest: row,
+        maxWeight: weight,
+        latestStatuses: [category],
+        hasRejection: isRejection
+      });
+      return;
+    }
+
+    if (weight > current.maxWeight) {
+      current.maxWeight = weight;
+      current.latest = row;
+      current.latestStatuses = [category];
+    } else if (weight === current.maxWeight) {
+      // Keep the same source order as processRevisionEngine.latestSheets.
+      current.latestStatuses.push(category);
+    }
+
+    if (isRejection) current.hasRejection = true;
+  });
+
+  const result = new Map<string, {
+    latest: SubmittalRow;
+    resolvedStatus: ReturnType<typeof classifySubmission>;
+    hasRejection: boolean;
+    isResolved: boolean;
+  }>();
+
+  groups.forEach((state, key) => {
+    const resolvedStatus = classifySubmission(state.latestStatuses);
+    result.set(key, {
+      latest: state.latest,
+      resolvedStatus,
+      hasRejection: state.hasRejection,
+      isResolved: state.hasRejection && resolvedStatus === 'APPROVED'
+    });
+  });
+
+  return result;
+}
+
 export function calculateCanonicalKPIs(
   data: SubmittalRow[],
   fullDataset?: SubmittalRow[],
@@ -1056,7 +1136,7 @@ export function calculateCanonicalKPIs(
   let rowPending = 0;
 
   // 1b. SUBMISSION GRAIN (Register + Canonical Discipline + SUB Ref)
-  const uniqueSubmittalsMap = new Map<string, { rev0: boolean; furtherRev: boolean; rows: SubmittalRow[] }>();
+  const uniqueSubmittalsMap = new Map<string, { rev0: boolean; furtherRev: boolean }>();
 
   validRows.forEach(r => {
     const rawRev = extractRevisionRaw(r);
@@ -1073,10 +1153,9 @@ export function calculateCanonicalKPIs(
     const subKey = getSubmissionIdentityKey(r);
     let subEntry = uniqueSubmittalsMap.get(subKey);
     if (!subEntry) {
-      subEntry = { rev0: false, furtherRev: false, rows: [] };
+      subEntry = { rev0: false, furtherRev: false };
       uniqueSubmittalsMap.set(subKey, subEntry);
     }
-    subEntry.rows.push(r);
     if (isRev0) subEntry.rev0 = true;
     if (isFurtherRev) subEntry.furtherRev = true;
 
@@ -1138,7 +1217,7 @@ export function calculateCanonicalKPIs(
       : validRows;
 
   const revisionMap =
-    processRevisionEngine(
+    processRevisionEngineForKpis(
       baseForRevisions,
       asOfDate
     );
