@@ -1,0 +1,12 @@
+import fs from "node:fs";
+import assert from "node:assert/strict";
+const source = fs.readFileSync(new URL("../server.ts", import.meta.url), "utf8");
+const start = source.indexOf('app.post("/api/insights"');
+assert.notEqual(start, -1, "AI Insights route must exist");
+const end = source.indexOf('\n  });', start);
+assert.notEqual(end, -1, "AI Insights route boundary must exist");
+const route = source.slice(start, end);
+const authCount = (route.match(/verifyAuthAndRole\(\)/g) || []).length;
+assert.equal(authCount, 1, "AI Insights must verify identity exactly once while retaining the rate limiter");
+assert.match(route, /app\.post\("\/api\/insights",\s*aiLimiter,\s*verifyAuthAndRole\(\)/, "AI limiter must remain ahead of authenticated handler");
+console.log("AI Insights middleware regression: 2 assertions passed.");
