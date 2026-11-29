@@ -30,6 +30,9 @@ jobs:
       - name: Install Project Dependencies (Strict npm ci)
         run: npm ci
 
+      - name: 'Gate 0: Engineering Remediation & Legacy Runtime Audit'
+        run: npm run remediation-audit
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 
@@ -89,3 +92,20 @@ jobs:
 
       - name: 'Gate 20: Production Build & Asset Verification'
         run: npm run build
+
+      - name: 'Gate 21: Production Entrypoint, Health & Runtime Smoke Tests'
+        run: npm run test:deployment
+
+      - name: 'Upload Regression & Certification Evidence'
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structusight-certification-evidence
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            src/docs/regression-results.json
+            src/docs/verification-report.csv
+            src/docs/coverage-summary.json
+            src/docs/FullRegressionOutput.log
+            src/docs/*evidence*.json
