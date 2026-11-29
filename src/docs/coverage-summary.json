@@ -1,0 +1,31 @@
+{
+  "timestamp": "2026-11-10T11:50:46.805Z",
+  "engineVersion": "2.1.0-ENTERPRISE-SSOT",
+  "coverageType": "Verification test pass summary (not instrumented code coverage)",
+  "expectedValuesOrigin": "Independent Golden Reference Baseline (Manual Spreadsheet & Specification Audit)",
+  "modulesCovered": [
+    "Submission Layer",
+    "Performance Layer",
+    "Shop Drawings",
+    "MAR Module",
+    "Global Engine",
+    "Discipline Engine"
+  ],
+  "totalTestsRun": 20,
+  "passedPercentage": 100,
+  "businessRuleCoveragePct": null,
+  "decisionBranchCoveragePct": null,
+  "verificationCoveragePct": null,
+  "statementCoveragePct": null,
+  "branchCoveragePct": null,
+  "functionCoveragePct": null,
+  "performanceMetrics": {
+    "pureEngineBenchmark10kMs": 1958.69,
+    "pureEngineBenchmark50kMs": 9965.66,
+    "throughput50kRecPerSec": 5017,
+    "fullRegressionSuiteDurationMs": 12304
+  },
+  "coverageMeasurement": "NOT_INSTRUMENTED",
+  "evidenceStatus": "HISTORICAL_SNAPSHOT_NOT_CURRENT_CI",
+  "note": "This checked-in file is a historical snapshot. Current CI evidence is generated per run and uploaded as the structusight-certification-evidence artifact. Passed percentage describes verification checks only, not source-code coverage."
+}
