@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasProfile() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isPlatformAdmin() {
+      return hasProfile() && me().role == 'platform_admin';
+    }
+    function activeTenant(tenantId) {
+      return exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.status == 'active';
+    }
+    function tenantMember(tenantId) {
+      return hasProfile() && me().tenantId == tenantId && activeTenant(tenantId);
+    }
+    function tenantAdmin(tenantId) {
+      return tenantMember(tenantId) && me().role == 'tenant_admin';
+    }
+    function projectExists(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId));
+    }
+    function projectData(projectId) {
+      return get(/databases/$(database)/documents/projects/$(projectId)).data;
+    }
+    function projectAccess(projectId) {
+      return signedIn() && projectExists(projectId) &&
+        tenantMember(projectData(projectId).tenantId) &&
+        (tenantAdmin(projectData(projectId).tenantId) ||
+          (me().projectScope is list && projectId in me().projectScope));
+    }
+    function resourceProjectAccess() {
+      return resource.data.projectId is string &&
+        resource.data.tenantId is string &&
+        projectAccess(resource.data.projectId) &&
+        projectData(resource.data.projectId).tenantId == resource.data.tenantId;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    match /tenants/{tenantId} {
+      allow read: if tenantMember(tenantId) || isPlatformAdmin();
+      allow write: if isPlatformAdmin();
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid ||
+        (hasProfile() && tenantAdmin(me().tenantId) &&
+          exists(/databases/$(database)/documents/users/$(uid)) &&
+          get(/databases/$(database)/documents/users/$(uid)).data.tenantId == me().tenantId));
+      allow write: if isPlatformAdmin();
+    }
+    match /projects/{projectId} {
+      allow read: if projectAccess(projectId) || isPlatformAdmin();
+      allow create: if isPlatformAdmin() ||
+        (request.resource.data.projectId == projectId &&
+          tenantAdmin(request.resource.data.tenantId));
+      allow update, delete: if isPlatformAdmin() ||
+        (tenantAdmin(resource.data.tenantId) &&
+          request.resource.data.tenantId == resource.data.tenantId);
+    }
+    match /project_stats/{projectId} {
+      allow read: if projectAccess(projectId) || isPlatformAdmin();
+      allow create: if isPlatformAdmin() ||
+        (projectAccess(projectId) &&
+          request.resource.data.projectId == projectId &&
+          request.resource.data.tenantId == projectData(projectId).tenantId);
+      allow update: if isPlatformAdmin() ||
+        (projectAccess(projectId) &&
+          tenantAdmin(projectData(projectId).tenantId) &&
+          request.resource.data.projectId == projectId &&
+          request.resource.data.tenantId == projectData(projectId).tenantId);
+      allow delete: if isPlatformAdmin() ||
+        (projectAccess(projectId) && tenantAdmin(projectData(projectId).tenantId));
+    }
+    match /analytics/{id} {
+      allow read: if resourceProjectAccess() || isPlatformAdmin();
+      allow create: if isPlatformAdmin() ||
+        (request.resource.data.projectId is string &&
+          request.resource.data.tenantId is string &&
+          projectAccess(request.resource.data.projectId) &&
+          projectData(request.resource.data.projectId).tenantId == request.resource.data.tenantId);
+      allow update: if resourceProjectAccess() &&
+        request.resource.data.projectId == resource.data.projectId &&
+        request.resource.data.tenantId == resource.data.tenantId;
+      allow delete: if resourceProjectAccess();
+    }
+    match /reports/{id} {
+      allow read: if resourceProjectAccess() || isPlatformAdmin();
+      allow create: if isPlatformAdmin() ||
+        (request.resource.data.projectId is string &&
+          request.resource.data.tenantId is string &&
+          projectAccess(request.resource.data.projectId) &&
+          projectData(request.resource.data.projectId).tenantId == request.resource.data.tenantId);
+      allow update: if resourceProjectAccess() &&
+        request.resource.data.projectId == resource.data.projectId &&
+        request.resource.data.tenantId == resource.data.tenantId;
+      allow delete: if resourceProjectAccess();
+    }
+    match /audit_logs/{id} {
+      allow read: if isPlatformAdmin() ||
+        (tenantMember(resource.data.tenantId) &&
+          (resource.data.userId == request.auth.uid || tenantAdmin(resource.data.tenantId)));
+      allow create: if signedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.tenantId is string &&
+        tenantMember(request.resource.data.tenantId);
+      allow update, delete: if false;
+    }
+    // Legacy/global settings are deliberately denied until classified and migrated.
+  }
+}
