@@ -156,3 +156,42 @@ Further direct inspection of `firestore.rules`, `src/firebase.ts`, and `scripts/
 6. Verify profile updates cannot alter tenant ownership and project creation binds tenantId from trusted server context rather than client input.
 
 No protected Firestore rule or client auth code was changed. These are additional release blockers and test requirements, not a claim that tenant isolation is implemented.
+
+
+## 10. Complete Express route declaration inventory (server.ts, commit 6651b76)
+
+A full-file scan of the current branch's `server.ts` found the following route declarations. This list is based on the actual route declarations, not selected excerpts:
+
+| Route | Required treatment |
+|---|---|
+| `GET /healthz`, `GET /api/health`, `GET /_ah/health` | Public minimal liveness/readiness only; remove queue counts or other tenant/operational detail unless explicitly approved |
+| `GET /api/verification-report` | Public only after content review proves no sensitive data; otherwise protect with platform-operator capability |
+| `POST /api/link-identity` | Verified token + approved pre-provisioned tenant assignment; fail closed on missing/inactive tenant and invalid project scope |
+| `GET /api/metrics` | Platform-operator only for global counters/security telemetry, or tenant-scoped/redacted alternative |
+| `POST /api/metrics/calculate` | Authorize tenant/project and trusted dataset provenance before calculation; arbitrary client-supplied rows must not be treated as project-owned |
+| `GET /api/security-regression-tests` | Platform-operator capability; do not expose global security diagnostics to tenant admins |
+| `GET /api/load-stress-tests` | Platform-operator capability; tenant jobs must be isolated |
+| `GET /api/jobs` | Tenant/project-filtered job records; platform operator can inspect global jobs through separately audited path |
+| `GET /api/security-self-test` | Platform-operator capability; avoid leaking global rules/configuration |
+| `GET /api/export-performance-tests` | Platform-operator capability or tenant-scoped test evidence |
+| `POST /api/insights` | Authorize tenant/project and data provenance before AI processing; tenant-aware cache and quota keys |
+| `GET *all` | Front-end SPA fallback, not an API authorization route |
+
+The route inventory is complete for the current `server.ts` snapshot. Re-run this inventory whenever route declarations move to separate routers or new API modules are added.
+
+### Implementation dependency order
+1. **Provisioning contract:** define tenant registry, active/inactive status, project ownership and approved initial Innovo Build mapping.
+2. **Read-only migration audit:** count all UID/email user profiles, projects, project_stats, analytics, reports, audit logs, settings and job/cache records; report missing, orphaned, conflicting, and duplicate ownership without changing data.
+3. **Auth context:** after Firebase token verification, load authoritative UID profile and tenant registry; attach immutable `tenantId`, `projectScope`, tenant role and explicit `isPlatformAdmin` capability to server request context. Never read these authorities from request payload.
+4. **Shared project resolver:** resolve the authoritative project document, require its tenantId to equal the caller tenant, and check project scope. Tenant administrators remain tenant-scoped.
+5. **Route-by-route enforcement:** implement the treatment in this route table, including metrics/AI provenance, job scoping, telemetry, report access and health minimization.
+6. **Firestore baseline revision:** only after the migration plan and test matrix are approved, update rules and emulator fixtures to enforce tenant equality on every project-owned collection and split tenant-admin from platform-admin access.
+7. **End-to-end evidence:** run two-tenant Firestore emulator and Express API integration tests, plus export/cache/job/AI isolation tests, then re-run existing regression gates and verify Innovo Build baselines.
+
+### Current verification status
+- Route declaration inventory: complete for the inspected `server.ts` snapshot.
+- Tenant registry/schema: not implemented.
+- Existing-record migration audit: not implemented; no data has been changed.
+- Shared tenant authorization middleware: not implemented.
+- Two-tenant Firestore/API integration tests: not implemented.
+- Production enforcement: not enabled.
