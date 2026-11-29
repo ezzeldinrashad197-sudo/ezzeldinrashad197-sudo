@@ -48,6 +48,9 @@ jobs:
       - name: 'Gate 0.9: Metrics Endpoint Does Not Expose Security Event Details'
         run: npm run test:metrics-telemetry-privacy
 
+      - name: 'Gate 0.10: Public Endpoint Information Disclosure'
+        run: npm run test:public-endpoint-disclosure
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 

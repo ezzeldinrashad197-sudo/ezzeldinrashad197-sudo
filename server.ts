@@ -266,16 +266,15 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   }
 
     // API Routes
-  app.get(["/healthz", "/api/health", "/_ah/health"], (req, res) => {
-    res.json({ 
-      status: "ok", 
+  app.get(["/healthz", "/api/health", "/_ah/health"], (_req, res) => {
+    res.json({
+      status: "ok",
       time: new Date().toISOString(),
-      governedLimit: "50MB (Batch Datasets) | Standard API: 1MB",
-      activeQueueCount: activeJobs.size
+      governedLimit: "50MB (Batch Datasets) | Standard API: 1MB"
     });
   });
 
-  app.get("/api/verification-report", (_req, res) => {
+  app.get("/api/verification-report", verifyAuthAndRole(["admin", "executive"]), (_req, res) => {
     const reportPath = path.resolve(process.cwd(), "src/docs/STRUCTUSIGHT_ENGINEERING_VERIFICATION_AND_GATE_STATUS_REPORT_2026-10-14.md");
     if (fs.existsSync(reportPath)) {
       res.setHeader("Content-Type", "text/markdown; charset=utf-8");
