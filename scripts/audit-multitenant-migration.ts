@@ -68,7 +68,7 @@ async function readCollection(collectionName: string) {
   const db = getFirestore(app, databaseId);
   const collection = db.collection(collectionName);
   const documents: Array<{ id: string; data: DocData }> = [];
-  let cursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+  let cursor: any;
 
   while (true) {
     let query = collection.orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
@@ -128,7 +128,7 @@ async function main() {
     else projectTenantById.set(doc.id, tenantId);
   }
 
-  const resourceNames = ["project_stats", "analytics", "reports", "audit_logs", "settings"];
+  const resourceNames = ["project_stats", "analytics", "reports", "audit_logs"];
   const resourceSummary: Record<string, CollectionSummary> = {};
 
   for (const name of resourceNames) {
@@ -195,6 +195,12 @@ async function main() {
       ).size,
     },
     resourceOwnership: resourceSummary,
+    settingsClassification: {
+      totalDocuments: (collections.settings || []).length,
+      tenantScopedDocuments: (collections.settings || []).filter((d) => Boolean(normalized(d.data.tenantId))).length,
+      globalOrUnclassifiedDocuments: (collections.settings || []).filter((d) => !normalized(d.data.tenantId)).length,
+      note: "Current rules treat settings as globally admin-managed; missing tenantId is a classification item, not automatically an ownership defect.",
+    },
     excludedFromThisReadOnlyPass: [
       "Cloud Storage objects and export artifacts",
       "in-memory process cache and active/completed jobs",
