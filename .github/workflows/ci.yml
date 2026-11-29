@@ -36,6 +36,9 @@ jobs:
       - name: 'Gate 0.5: Tenant Migration Audit Fail-Closed Safety'
         run: npm run test:tenant-audit-safety
 
+      - name: 'Gate 0.6: Security Self-Test Cannot Claim Unverified Tenant Compliance'
+        run: npm run test:security-self-test-honesty
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 
