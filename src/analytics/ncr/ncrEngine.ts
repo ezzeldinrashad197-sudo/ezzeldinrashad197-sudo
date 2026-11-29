@@ -1,5 +1,5 @@
 import { SubmittalRow } from "../../types";
-import { classifyNcrStatus } from "../statusResolver";
+import { classifyNcrStatus } from "../../utils/calculations";
 import {
   isPureDisciplineSheet,
   cleanSheetDisciplineToken
