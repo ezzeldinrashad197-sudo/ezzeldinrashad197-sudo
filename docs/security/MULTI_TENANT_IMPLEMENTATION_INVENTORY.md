@@ -1,0 +1,108 @@
+# Multi-Tenant Implementation Inventory and Security Work Plan
+
+- Status: Review baseline; implementation not yet enabled.
+- Decision: ADR-001 accepted on 2026-11-29.
+- Branch: fix/performance-kpi-fast-path
+- Scope: server authorization, Firestore ownership, analytics, AI, exports, caches, jobs, migration and tests.
+
+## 1. Verified current-state inventory
+
+### Identity and authorization
+- `server.ts` verifies Firebase ID tokens through Identity Toolkit and reads the authoritative `/users/{uid}` Firestore profile.
+- Current attached `req.user` contains `uid`, `email`, `roles`, and `displayName`; it does not include `tenantId` or `projectScope`.
+- The identity-linking route copies the pre-provisioned email profile fields into the UID profile. This can preserve a pre-provisioned `tenantId` if present, but the code does not require it or reject missing tenant ownership.
+- The Firestore user-profile create flow permits a default viewer profile without `tenantId`; the pre-provisioned linking branch only copies tenantId if it exists on the source profile.
+- Therefore legacy and self-created user profiles cannot yet be assumed to have a valid tenant assignment.
+
+### Firestore authorization
+- `firestore.rules` already treats `tenantId` as an immutable authorization field on profile updates.
+- The current project access helper `isAdminOrProjectMember(projectId)` checks admin role or `projectScope`; it does not resolve the project document and compare project.tenantId with user.tenantId.
+- Project-owned collections currently include `project_stats/{projectId}`, `projects/{projectId}`, `analytics/{analyticsId}`, and `reports/{reportId}`. The latter two derive access from the record's `projectId`.
+- `audit_logs` is user-owned for reads and append-only for writes; it currently has no explicit tenant ownership condition.
+- `settings` is globally admin-readable/writable under current rules; this needs classification into platform settings versus tenant settings before multi-tenant rollout.
+- A global `admins/{uid}` document grants admin status in the current rules. This must be separated from tenant-admin authority; platform-wide authority must be explicit and audited.
+
+### API route inventory verified in server.ts
+| Route | Current authentication | Multi-tenant requirement |
+|---|---|---|
+| `POST /api/metrics/calculate` | Any authenticated role | Bind requested project/dataset to server-derived tenant and project scope; do not trust caller tenant/project labels |
+| `POST /api/insights` | Any authenticated role plus IP/AI rate limits | Same authorization before processing AI payload; tenant-aware quotas and audit context |
+| `GET /api/metrics` | admin/executive/pd/dc role | Clarify tenant-scoped versus platform-wide operational metrics; redact cross-tenant event data |
+| `GET /api/jobs` | admin/executive/pd/dc role | Scope job lists/history by tenant and project; avoid global job visibility |
+| `GET /api/security-regression-tests` | admin/executive/pd/dc role | Platform-only or tenant-scoped administrative capability must be explicit |
+| `GET /api/load-stress-tests` | admin/executive/pd/dc role | Restrict to platform operations or run tenant-isolated jobs |
+| `GET /api/security-self-test` | admin/executive/pd/dc role | Restrict global rule/config inspection to platform operator |
+| `GET /api/export-performance-tests` | admin/executive/pd/dc role | Tenant-aware evidence and access control |
+| `GET /api/verification-report` | No auth middleware visible | Classify as public static artifact or restrict; ensure it contains no tenant-sensitive data |
+| `GET /healthz`, `/api/health`, `/_ah/health` | Public | Keep limited to non-sensitive service health |
+| `POST /api/link-identity` | Token verified inside route | Require a pre-provisioned tenant assignment; reject ambiguous/missing tenant profile; never accept tenant choice from caller |
+
+This list covers routes observed in the reviewed server.ts sections; a complete route search is still required before implementation sign-off.
+
+## 2. Cross-cutting state that must be tenant-scoped
+- In-memory `NodeCache` is process-global. Any cached project data or computed result must use tenant + project + authorization-relevant filters in its key; cache entries must not be shared across tenants.
+- `activeJobs` and `completedJobsHistory` are process-global collections. Every job must carry immutable tenant and project scope, and list/detail/cancel actions must enforce ownership.
+- Security/telemetry logs must distinguish platform events from tenant events and avoid exposing another tenant's identities or project names.
+- AI request rate tracking currently keys by client IP. Add tenant/user quota dimensions without removing abuse controls.
+- Export pipelines are currently client-side in `useExport.ts` and `exportEngine.ts`; ensure source datasets are already authorized and export metadata/audit records preserve tenant/project context. Do not rely on client-side filtering as authorization.
+- Any future background processing, imports, scheduled jobs, object-storage paths, and downloadable artifacts must include tenant/project ownership in storage paths and access checks.
+
+## 3. Canonical authorization contract to implement
+
+Server-verified request context:
+```ts
+interface AuthorizationContext {
+  uid: string;
+  email: string;
+  roles: string[];
+  tenantId: string;
+  projectScope: string[];
+  isPlatformAdmin: boolean;
+}
+```
+
+Contract rules:
+1. Derive tenantId, roles, and projectScope only from the authoritative UID profile after verifying the Firebase token. Do not accept these fields as authority from request body, query, headers, or client state.
+2. Fail closed if tenantId is missing, malformed, inactive, or not assigned by an approved provisioning process.
+3. Resolve the requested project from an authoritative project record and verify both project.tenantId === context.tenantId and projectId is in context.projectScope, unless an explicitly authorized platform operator path applies.
+4. Tenant admin is not platform admin. Tenant admins remain within their tenant.
+5. Use one shared middleware/helper for every tenant-scoped route and data-access operation.
+6. For compute endpoints accepting client-provided datasets, establish project authorization and a trusted dataset provenance contract first. A client-supplied projectId alone does not prove the submitted rows belong to that project.
+7. Platform-wide actions require a separate role/capability, reason, and audit event.
+
+## 4. Migration and onboarding safeguards
+- Inventory every existing `/users/{uid}`, pre-provisioned `/users/{email}`, project document, and project-owned record before enforcement.
+- Build a dry-run migration report listing missing tenant IDs, conflicting project ownership, orphan records, duplicate project IDs, and profiles with broad admin roles.
+- Assign existing Innovo Build records only after owner-approved mapping. Never infer tenant ownership from a project name or email domain alone.
+- Require all new pre-provisioned users to include tenantId and projectScope; identity linking must reject incomplete records.
+- Backfill project.tenantId and tenantId on tenant-owned records in a controlled, idempotent migration. Verify counts and checksums before and after.
+- Quarantine unresolved/orphan records; do not silently grant access.
+- Keep a rollback plan and do not activate deny-by-default tenant enforcement until migration and cross-tenant tests pass.
+
+## 5. Required test matrix (minimum)
+Use two tenants A and B, with overlapping project IDs in isolated test fixtures where the data model permits, and distinct projects as well.
+
+- A user in tenant A can read/write only A's authorized project.
+- A user in tenant A is denied access to tenant B project even if projectScope is spoofed to B's ID.
+- Same project ID under a different tenant cannot be used to cross-read or cross-write.
+- Request body, query, or headers cannot override tenantId, roles, or projectScope.
+- Tenant admin cannot read another tenant's users, projects, analytics, reports, logs, exports, jobs, or settings.
+- Platform admin cross-tenant access is explicit, least-privileged, and audited.
+- Missing tenantId, missing project ownership, orphan records, and unknown projects fail closed.
+- Test Firestore direct reads/writes and actual Express API integration; rules-emulator tests alone do not exercise server endpoints.
+- Test metrics calculation, AI insights, export generation/download, imports, caches, and job listing/detail/cancel.
+- Test identity linking, self-registration/default viewer profile, disabled users, revoked users, and profile migration.
+
+## 6. Release gates
+Do not enable multi-tenant production until:
+- Route and collection inventory is complete.
+- Migration dry run is reviewed and approved.
+- Server-derived auth context and shared authorization guard are implemented.
+- Firestore rules and server API checks enforce the same tenant/project contract.
+- Two-tenant emulator and API integration matrix passes.
+- Cache, job, AI, export, audit, and settings isolation passes.
+- Existing Innovo Build access and NCR/SDW calculation baselines remain intact.
+- A developer independently reviews the changes and matches the reviewed commit to the deployed revision.
+
+## 7. Protected-surface note
+`firestore.rules` and certified calculation/security artifacts are protected by existing governance. This inventory intentionally does not modify them. Any required changes must be handled as an explicit security-baseline revision with approval, regression evidence, and rollback plan.
