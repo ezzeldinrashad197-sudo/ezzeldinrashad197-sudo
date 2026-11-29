@@ -51,6 +51,9 @@ jobs:
       - name: 'Gate 5: Real Firestore Security Rules Runtime Verification (Firebase Emulator)'
         run: npx firebase emulators:exec --project ai-studio-b1fedb55-c17f-4221-b883-f1ee17f1362f --only firestore "npm run test:firestore-runtime"
 
+      - name: 'Gate 5.5: Two-Tenant Isolation Prototype (Separate Ruleset)'
+        run: npx firebase emulators:exec --project structusight-tenant-prototype --only firestore "npm run test:tenant-isolation-prototype"
+
       - name: 'Gate 6: Sequence Population Integrity & Observation-Only Audit'
         run: npm run test:sequence
 
