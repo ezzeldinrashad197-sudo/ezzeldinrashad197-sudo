@@ -29,17 +29,17 @@ async function main() {
   console.log(`Zero-Variance Compliance Rate: ${results.zeroVarianceComplianceRate}`);
   console.log(`Execution Duration: ${durationMs} ms`);
 
-  console.log('\\n--- BENCHMARK TEST SUMMARY ---');
+  console.log('\n--- BENCHMARK TEST SUMMARY ---');
   results.testCases.forEach(tc => {
     console.log(`[${tc.status}] ${tc.id} - ${tc.module} | ${tc.testName}: Expected ${tc.expectedValue}, Actual ${tc.actualValue} (Variance: ${tc.variance})`);
   });
 
-  console.log('\\n--- STRESS BENCHMARK RESULTS ---');
+  console.log('\n--- STRESS BENCHMARK RESULTS ---');
   console.log(`10k Records: ${results.stressBenchmark10k.executionTimeMs} ms (${results.stressBenchmark10k.throughputPerSec} rec/sec) - Pass: ${results.stressBenchmark10k.passCriteriaMet} (SLA: < 1500 ms)`);
   console.log(`50k Records: ${results.stressBenchmark50k.executionTimeMs} ms (${results.stressBenchmark50k.throughputPerSec} rec/sec) - Pass: ${results.stressBenchmark50k.passCriteriaMet} (SLA: < 5000 ms)`);
 
   if (performanceFailures.length > 0) {
-    console.error('\\nPERFORMANCE GATE FAILED:');
+    console.error('\nPERFORMANCE GATE FAILED:');
     performanceFailures.forEach(failure => console.error(`- ${failure}`));
   }
   if (verificationFailures > 0) {
@@ -75,7 +75,7 @@ async function main() {
   });
   fs.writeFileSync(
     path.join(docsDir, 'verification-report.csv'),
-    csvLines.join('\\n'),
+    csvLines.join('\n'),
     'utf-8'
   );
 
@@ -130,7 +130,7 @@ Zero-Variance Compliance Rate: ${results.zeroVarianceComplianceRate}
 Total Suite Duration: ${durationMs} ms
 
 TEST SUITE BREAKDOWN:
-${results.testCases.map(t => `[${t.status.padEnd(6)}] ${t.id.padEnd(14)} | ${t.module.padEnd(18)} | ${t.testName.padEnd(38)} | Expected: ${String(t.expectedValue).padStart(5)} | Actual: ${String(t.actualValue).padStart(5)} | Var: ${t.variance.toFixed(2)}`).join('\\n')}
+${results.testCases.map(t => `[${t.status.padEnd(6)}] ${t.id.padEnd(14)} | ${t.module.padEnd(18)} | ${t.testName.padEnd(38)} | Expected: ${String(t.expectedValue).padStart(5)} | Actual: ${String(t.actualValue).padStart(5)} | Var: ${t.variance.toFixed(2)}`).join('\n')}
 
 STRESS TEST PERFORMANCE SLA:
 - 10,000 Records: ${results.stressBenchmark10k.executionTimeMs} ms (limit: < 1500 ms) -> ${results.stressBenchmark10k.passCriteriaMet ? 'SLA MET' : 'SLA FAILED'}
@@ -144,7 +144,7 @@ REJECTION AUDIT TRAIL SUMMARY:
 ACCEPTANCE RESULT: ${suitePassed ? 'PASSED' : 'FAILED'}
 Verification failures: ${verificationFailures}
 Performance failures: ${performanceFailures.length}
-${performanceFailures.map(failure => `- ${failure}`).join('\\n')}
+${performanceFailures.map(failure => `- ${failure}`).join('\n')}
 
 ===================================================================================
 ${suitePassed ? 'REGRESSION SUITE PASSED — ALL DEFINED GATES MET' : 'REGRESSION SUITE FAILED — ACCEPTANCE GATES NOT MET'}
@@ -157,19 +157,19 @@ ${suitePassed ? 'REGRESSION SUITE PASSED — ALL DEFINED GATES MET' : 'REGRESSIO
     'utf-8'
   );
 
-  console.log('\\nRegression evidence artifacts generated in /src/docs/:');
+  console.log('\nRegression evidence artifacts generated in /src/docs/:');
   console.log('1. /src/docs/regression-results.json');
   console.log('2. /src/docs/verification-report.csv');
   console.log('3. /src/docs/coverage-summary.json');
   console.log('4. /src/docs/FullRegressionOutput.log');
 
   if (!suitePassed) {
-    console.error('\\nREGRESSION SUITE FAILED: CI must not certify this revision.');
+    console.error('\nREGRESSION SUITE FAILED: CI must not certify this revision.');
     process.exitCode = 1;
     return;
   }
 
-  console.log('\\nSUCCESS: All regression acceptance gates passed.');
+  console.log('\nSUCCESS: All regression acceptance gates passed.');
 }
 
 main().catch(err => {
