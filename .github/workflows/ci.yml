@@ -58,6 +58,9 @@ jobs:
       - name: 'Gate 0.11: Spreadsheet Upload Resource Limits Regression'
         run: npm run test:upload-limits
 
+      - name: 'Gate 0.12: Critical proxy-addr patched-version guard'
+        run: npm run test:proxy-addr
+
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
 

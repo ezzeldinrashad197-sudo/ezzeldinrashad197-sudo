@@ -44,7 +44,8 @@
     "test:job-owner-scope": "node scripts/test-job-owner-scope.mjs",
     "test:metrics-telemetry-privacy": "node scripts/test-metrics-telemetry-privacy.mjs",
     "test:public-endpoint-disclosure": "node scripts/test-public-endpoint-disclosure.mjs",
-    "test:upload-limits": "tsx scripts/test-upload-limits.ts"
+    "test:upload-limits": "tsx scripts/test-upload-limits.ts",
+    "test:proxy-addr": "tsx scripts/test-proxy-addr-patch.ts"
   },
   "dependencies": {
     "@google/genai": "^1.52.0",
@@ -93,5 +94,8 @@
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.10",
     "firebase-tools": "15.36.0"
+  },
+  "overrides": {
+    "proxy-addr": "2.0.8"
   }
 }
