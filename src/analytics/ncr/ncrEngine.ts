@@ -1631,8 +1631,7 @@ export const calculateMonthlyEvents = (
     const [cleanRef] = groupedKey.split("|");
     const refKey = (rawHistory[0]?.ncrRef || cleanRef || "UNKNOWN").trim().toUpperCase();
 
-    // Discipline attribution follows the same authoritative latest-marker resolver as cumulative state.
-    const latestOverall = resolveLatestNcrRecord(rawHistory).latestRecord;
+    const latestOverall = history[history.length - 1];
     const disc = normalizeDiscipline(latestOverall);
     const classKey = disc.startsWith("NCR-") ? disc : `NCR-${disc}`;
 
