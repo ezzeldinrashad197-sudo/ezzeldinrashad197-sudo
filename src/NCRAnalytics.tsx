@@ -200,7 +200,6 @@ export default function NCRAnalytics({ data, monthlyStart, monthlyEnd }: Props) 
                 { label: 'Detail Table = Corrective KPI Grain Parity', ok: integrityReport.forensicChecks.detailTableGrainParityPassed },
                 { label: 'Discipline Isolation (SURVEY ≠ HSE)', ok: integrityReport.forensicChecks.disciplineClassificationPassed },
                 { label: 'Cross-Report Reconciliation (SSOT Aligned)', ok: integrityReport.forensicChecks.crossEngineReconciliationPassed },
-                { label: 'Latest NCR Revision Marker (Exactly One Last Rev. = Yes)', ok: integrityReport.forensicChecks.latestRecordResolutionPassed },
                 { label: `Monthly Event Ledger (${(monthlyEvents || []).length} Verified Events)`, ok: true }
               ].map((chk, idx) => (
                 <div key={idx} className="bg-white border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
@@ -210,26 +209,6 @@ export default function NCRAnalytics({ data, monthlyStart, monthlyEnd }: Props) 
                   </span>
                 </div>
               ))}
-            </div>
-          )}
-          {integrityReport?.latestRecordResolution && (
-            <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="font-semibold text-slate-700">Latest-record source validation</span>
-                <span className={integrityReport.latestRecordResolution.passed ? "text-emerald-700 font-bold" : "text-rose-700 font-bold"}>
-                  {integrityReport.latestRecordResolution.explicitMarkerGroups}/{integrityReport.latestRecordResolution.groupsAudited} groups verified
-                  · {integrityReport.latestRecordResolution.exceptionCount} exceptions
-                </span>
-              </div>
-              {integrityReport.latestRecordResolution.exceptions.length > 0 && (
-                <ul className="space-y-1 text-[11px] text-rose-700">
-                  {integrityReport.latestRecordResolution.exceptions.map((exception) => (
-                    <li key={exception.ncrRef}>
-                      <span className="font-mono font-semibold">{exception.ncrRef}</span>: {exception.reason}
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
           )}
         </div>
