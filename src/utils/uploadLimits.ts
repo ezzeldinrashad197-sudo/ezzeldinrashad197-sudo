@@ -35,9 +35,16 @@ export const validateZipEntries = (entries: ZipEntryResourceMetadata[]): ZipEntr
   });
   if (workbooks.length > UPLOAD_LIMITS.maxWorkbookEntriesPerZip) throw new Error('ZIP archive contains too many Excel workbooks (maximum 40).');
   let expandedTotal = 0;
+  const normalizedNames = new Set<string>();
   for (const entry of workbooks) {
-    const normalized = entry.name.replace(/\\/g, '/');
-    if (normalized.startsWith('/') || normalized.split('/').some((part) => part === '..')) throw new Error(`Unsafe ZIP entry path: ${entry.name}`);
+    const normalized = entry.name.replace(/\\\\/g, '/').normalize('NFC');
+    const pathParts = normalized.split('/');
+    if (!normalized || normalized.startsWith('/') || normalized.includes('\\0') || pathParts.some((part) => part === '..' || part === '.')) {
+      throw new Error(`Unsafe ZIP entry path: ${entry.name}`);
+    }
+    const collisionKey = normalized.toLowerCase();
+    if (normalizedNames.has(collisionKey)) throw new Error(`Duplicate normalized ZIP workbook path: ${entry.name}`);
+    normalizedNames.add(collisionKey);
     const expanded = entry.uncompressedBytes, compressed = entry.compressedBytes;
     if (!Number.isFinite(expanded) || (expanded as number) < 0 || !Number.isFinite(compressed) || (compressed as number) < 0) throw new Error(`ZIP entry has invalid size metadata: ${entry.name}`);
     if ((expanded as number) > UPLOAD_LIMITS.maxZipEntryBytes) throw new Error(`ZIP workbook exceeds the expanded size limit: ${entry.name}`);
@@ -46,4 +53,15 @@ export const validateZipEntries = (entries: ZipEntryResourceMetadata[]): ZipEntr
     if (expandedTotal > UPLOAD_LIMITS.maxZipExpandedBytes) throw new Error('ZIP archive exceeds the combined expanded workbook size limit.');
   }
   return workbooks;
+};
+
+export const addActualZipExpandedBytes = (currentTotal: number, actualEntryBytes: number): number => {
+  if (!Number.isSafeInteger(currentTotal) || currentTotal < 0) throw new Error('Invalid ZIP expanded-size accumulator.');
+  if (!Number.isSafeInteger(actualEntryBytes) || actualEntryBytes < 0) throw new Error('ZIP entry has invalid actual expanded size.');
+  if (actualEntryBytes > UPLOAD_LIMITS.maxZipEntryBytes) throw new Error('ZIP workbook exceeds the expanded size limit.');
+  const nextTotal = currentTotal + actualEntryBytes;
+  if (!Number.isSafeInteger(nextTotal) || nextTotal > UPLOAD_LIMITS.maxZipExpandedBytes) {
+    throw new Error('ZIP archive exceeds the combined expanded workbook size limit.');
+  }
+  return nextTotal;
 };

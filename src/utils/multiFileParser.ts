@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import { parseExcelFile } from './parser';
 import { SubmittalRow } from '../types';
 import { registerPlatformWorkbookBuffer } from '../analytics/ei/eiLogEngine';
-import { UPLOAD_LIMITS, validateUploadSelection, validateZipEntries } from './uploadLimits';
+import { UPLOAD_LIMITS, addActualZipExpandedBytes, validateUploadSelection, validateZipEntries } from './uploadLimits';
 
 const isWorkbook = (name: string): boolean => {
   const lower = name.toLowerCase();
@@ -33,7 +33,7 @@ const parseZipFile = async (file: File): Promise<SubmittalRow[]> => {
     const zipEntry = contents.files[entry.name];
     if (!zipEntry) continue;
     const blob = await zipEntry.async('blob');
-    if (blob.size > UPLOAD_LIMITS.maxZipEntryBytes) throw new Error(`ZIP workbook exceeds the expanded size limit: ${entry.name}`);
+    actualExpandedBytes = addActualZipExpandedBytes(actualExpandedBytes, blob.size);
     const extracted = new File([blob], entry.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     parsed.push(...await parseWorkbookFile(extracted));
   }
