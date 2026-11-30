@@ -29,6 +29,11 @@ jobs:
       - name: Install Project Dependencies (Strict npm ci)
         run: npm ci
 
+      - name: 'Gate 0.1: Capture Full Dependency Audit Evidence (Non-Blocking)'
+        shell: bash
+        run: |
+          npm audit --json > npm-audit-report.json || true
+
       - name: 'Gate 0: Engineering Remediation & Legacy Runtime Audit'
         run: npm run remediation-audit
 
