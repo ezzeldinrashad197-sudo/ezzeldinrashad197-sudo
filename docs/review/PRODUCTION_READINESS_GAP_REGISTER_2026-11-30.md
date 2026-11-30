@@ -2,8 +2,9 @@
 
 - Repository: `ezzeldinrashad197-sudo/ezzeldinrashad197-sudo`
 - Reviewed branch: `fix/performance-kpi-fast-path`
-- Evidence commit: `c8ab3b691211b3f6d3d133635e6f0663d6cc36a9`
-- CI run: [46412948429](https://github.com/ezzeldinrashad197-sudo/ezzeldinrashad197-sudo/actions/runs/46412948429)
+- Evidence commit: `bc6efff11496349ef09d83915f987dd05c2a26b0`
+- Latest CI run: [46417913802 — run #218](https://github.com/ezzeldinrashad197-sudo/ezzeldinrashad197-sudo/actions/runs/46417913802)
+- Earlier benchmark evidence: [46412948429](https://github.com/ezzeldinrashad197-sudo/ezzeldinrashad197-sudo/actions/runs/46412948429)
 - Status: review record only; no production approval, merge, or deployment.
 
 ## 1. What the successful CI run establishes
@@ -18,6 +19,27 @@ The GitHub Actions run completed successfully. The production-hardening job repo
 - The evidence pack explicitly marks code coverage as `NOT_INSTRUMENTED`; statement, branch, function, and business-rule coverage percentages are null.
 
 These are useful regression and performance results for the checked-in fixtures. They are not proof of current-workbook parity, production Cloud Run behavior, or tenant isolation.
+
+## 1A. Latest CI evidence addendum — run #218
+
+Run #218 completed successfully on the reviewed branch head `bc6efff11496349ef09d83915f987dd05c2a26b0` on 2026-11-30. The single production-hardening job completed all listed steps, including the NCR forensic gate, emulator rules tests, build, and CI-runner runtime smoke tests.
+
+Measured results in this run:
+- Production hardening audit: 23 passed, 0 failed.
+- Regression benchmark matrix: 20 passed, 0 failed.
+- 10,000-record pure-engine benchmark: 307.92 ms (SLA < 1,500 ms).
+- 50,000-record pure-engine benchmark: 1,582.68 ms (SLA < 5,000 ms), reported throughput 31,592 records/second.
+- NCR source forensic gate still ran against the repository's historical fixture: 588 worksheet rows, 465 unique NCR references, 342 closed and 123 open; all 11 mandatory NCR reconciliation gates passed.
+- CI-runner runtime smoke tests returned HTTP 200 for the app and health endpoints and verified a static asset and selected security headers.
+
+Important evidence boundaries:
+- The current corrected user workbooks (604-row / 477-reference NCR and 7,699-row Shop Drawings) are not the source fixtures used by this run. The run therefore does not close the current-workbook parity gap in Section 2.
+- Gate 5.5 is explicitly a two-tenant isolation prototype using a separate ruleset. The active `firestore.rules` and production Express routes still do not enforce end-to-end tenant/project ownership. The server's own security self-test reports multi-tenant enforcement as NOT VERIFIED. A passing prototype test is not production tenant-isolation certification.
+- The generated engineering report still detects one circular dependency, 9 layer-boundary bypasses, 265 unreferenced symbols, and 17 dead/legacy modules.
+- The generated reachability figures (41.67% statements, 18.18% branches, 40.00% functions) are static call-graph reachability estimates, not instrumented test coverage. The formal coverage summary remains NOT_INSTRUMENTED.
+- The build/runtime checks are local to the GitHub Actions runner; no live Cloud Run revision, production Firestore, IAM, or production secret was independently probed.
+
+Run #218 strengthens confidence in the checked-in regression suite and CI packaging. It does not change the production-readiness blockers or authorize merge/deployment.
 
 ## 2. Current-workbook parity gap — release blocker
 
