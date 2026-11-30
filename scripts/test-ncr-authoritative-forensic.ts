@@ -97,6 +97,10 @@ if (dataQualityExceptions.length > 0) {
 
 // 6. Cumulative Reconciliation Check
 const cumResult = processNCRData(parsedRows, undefined);
+const latestRecordAudit = cumResult.integrityReport.latestRecordResolution;
+if (!latestRecordAudit?.passed || latestRecordAudit.groupsAudited !== 465 || latestRecordAudit.explicitMarkerGroups !== 465 || latestRecordAudit.exceptionCount !== 0) {
+  throw new Error(`Latest-record marker integrity failed: ${JSON.stringify(latestRecordAudit)}`);
+}
 const cumKPIs = cumResult.cumulativeKPIs;
 console.log('\n[CUMULATIVE AUDIT RESULTS]');
 console.log(`  - Total Unique NCRs    : ${cumKPIs.totalUnique} (Target: 465)`);
