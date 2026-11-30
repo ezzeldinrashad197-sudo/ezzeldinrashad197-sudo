@@ -29,6 +29,7 @@ const parseZipFile = async (file: File): Promise<SubmittalRow[]> => {
     return { name, isDirectory: entry.dir, compressedBytes: metadata?.compressedSize, uncompressedBytes: metadata?.uncompressedSize };
   }));
   const parsed: SubmittalRow[] = [];
+  let actualExpandedBytes = 0;
   for (const entry of entries) {
     const zipEntry = contents.files[entry.name];
     if (!zipEntry) continue;

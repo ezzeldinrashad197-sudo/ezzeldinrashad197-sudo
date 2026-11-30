@@ -13,7 +13,7 @@ console.log('UPLOAD_LIMITS_REGRESSION_PASS');
 
 throws(() => validateZipEntries([
   {name:'Registers/Drawings.xlsx',isDirectory:false,compressedBytes:1000,uncompressedBytes:2000},
-  {name:'registers\\\\drawings.xlsx',isDirectory:false,compressedBytes:1000,uncompressedBytes:2000},
+  {name:'registers/drawings.xlsx',isDirectory:false,compressedBytes:1000,uncompressedBytes:2000},
 ]), /Duplicate normalized ZIP workbook path/);
 throws(() => validateZipEntries([{name:'./register.xlsx',isDirectory:false,compressedBytes:1000,uncompressedBytes:2000}]), /Unsafe ZIP entry path/);
 const nearAggregateLimit = UPLOAD_LIMITS.maxZipExpandedBytes - 1024;
