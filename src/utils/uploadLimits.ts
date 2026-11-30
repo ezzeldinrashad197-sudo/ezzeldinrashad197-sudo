@@ -37,7 +37,7 @@ export const validateZipEntries = (entries: ZipEntryResourceMetadata[]): ZipEntr
   let expandedTotal = 0;
   const normalizedNames = new Set<string>();
   for (const entry of workbooks) {
-    const normalized = entry.name.replace(/\\\\/g, '/').normalize('NFC');
+    const normalized = entry.name.split(String.fromCharCode(92)).join('/').normalize('NFC');
     const pathParts = normalized.split('/');
     if (!normalized || normalized.startsWith('/') || normalized.includes('\\0') || pathParts.some((part) => part === '..' || part === '.')) {
       throw new Error(`Unsafe ZIP entry path: ${entry.name}`);
