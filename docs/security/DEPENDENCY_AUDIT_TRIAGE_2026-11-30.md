@@ -27,7 +27,7 @@ The report was successfully included in the CI evidence artifact. The audit step
 - `proxy-addr`, installed at `node_modules/proxy-addr`, affected range 1.1.0–2.0.7.
 - Advisory: [GHSA-jqcg-44mw-7w3h](https://github.com/advisories/GHSA-jqcg-44mw-7w3h).
 - CVSS 3.1 score reported by npm: 9.1. The issue concerns IP spoofing involving IPv4-mapped IPv6 trust subnets.
-- npm reports a compatible fix is available. Before changing the lockfile, identify the exact parent dependency path and verify the resolved patched version and Express proxy-trust behavior with tests.
+- The lockfile identifies two parents: root `express` 5.2.1 (`proxy-addr: ^2.0.7`) and nested `firebase-tools/node_modules/express` 4.22.3 (`proxy-addr: ~2.0.7`); both currently resolve to `proxy-addr` 2.0.7. The npm advisory affects versions below 2.0.8, and npm reports a fix is available. A targeted override to a verified 2.0.8+ release is a candidate, but it must be applied through a lockfile-consistent install and tested for both Express trees, including proxy-trust behavior.
 
 ### High — direct runtime dependencies
 
