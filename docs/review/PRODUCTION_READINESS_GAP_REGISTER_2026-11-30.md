@@ -88,6 +88,26 @@ The current multi-tenant implementation inventory and ADR-001 explicitly state t
 
 These are release blockers for a multi-tenant production release. Documentation and prototype rules do not constitute deployed enforcement.
 
+## 3A. Direct source inspection — authorization enforcement
+
+A follow-up read-only inspection of the branch source confirms the following concrete implementation facts:
+
+- `verifyAuthAndRole` reads the UID profile and checks account status and roles, but the attached `req.user` object contains only `uid`, `email`, `roles`, and `displayName`. It does not carry a server-derived `tenantId` or authorized `projectScope`.
+- `POST /api/metrics/calculate` takes `dataset` and `filters` from the request body and calculates metrics directly. No project identifier is resolved to a trusted tenant/project record in this route.
+- `POST /api/insights` derives the owner UID from authenticated context, but accepts `projectName`, `stats`, `totalRecords`, and analytics payloads from the caller. Per-user ownership is not equivalent to tenant/project authorization.
+- The active `firestore.rules` project-membership helper checks admin or `projectScope` membership. It does not load the target project's record and compare its `tenantId` to the user's tenant. Existing immutable-field checks prevent some client-side authorization-field changes, but do not prove tenant ownership.
+- `src/server/tenantAuthorization.ts` contains a fail-closed policy prototype that checks active user, tenant, project, tenant match, and project scope. Its own source comment states that it is not wired into Express routes.
+
+**Disposition:** multi-tenant authorization remains a confirmed release blocker. Do not attempt a quick route-only patch: the trusted repository adapter, tenant/project data model, every data-bearing route, Firestore rules, background jobs, caches, and export paths must be designed and tested together. The two-tenant prototype remains useful policy evidence only.
+
+## 3B. Dependency audit evidence limitation
+
+The latest available CI job log exposes the summary count only: 47 findings (2 low, 28 moderate, 16 high, 1 critical). The log does not expose advisory IDs, dependency paths, patched versions, or production/dev reachability. Therefore no CVE-specific remediation is safe to prescribe from this evidence. The next dependency gate is to retain the full machine-readable `npm audit --json` output as a CI artifact, then triage direct/transitive dependencies and runtime/dev impact before changing package versions.
+
+## 3C. Shop Drawings test inventory limitation
+
+The repository tree at this reviewed commit contains no dedicated current-workbook Shop Drawings authoritative forensic test script. Existing Shop Drawings behavior is covered by synthetic or cross-register tests, not a separately versioned assertion set for the corrected 2026-11-30 workbook. Add a new current baseline only after the exact corrected workbook is available to the test-authoring environment and its row/group/marker counts are independently recomputed. Do not use the older archived P1.03B ZIP as a substitute for the current workbook.
+
 ## 4. Dependency and static-analysis findings
 
 The CI log reported 47 npm audit findings: 2 low, 28 moderate, 16 high, and 1 critical. The evidence available in this run does not identify the exact advisory IDs, affected dependency paths, or whether the critical finding is production-reachable. Do not run `npm audit fix --force` as a blanket remediation. Capture a full audit report, classify direct/transitive and runtime/dev exposure, then plan compatible targeted upgrades with regression testing.
