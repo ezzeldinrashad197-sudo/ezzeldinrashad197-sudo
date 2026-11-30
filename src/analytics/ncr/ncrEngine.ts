@@ -1191,6 +1191,14 @@ export interface NCRIntegrityReport {
     disciplineClassificationPassed: boolean;
     crossEngineReconciliationPassed: boolean;
     sourceIdentityCheckPassed: boolean;
+    latestRecordResolutionPassed: boolean;
+  };
+  latestRecordResolution?: {
+    groupsAudited: number;
+    explicitMarkerGroups: number;
+    exceptionCount: number;
+    exceptions: NcrDataQualityException[];
+    passed: boolean;
   };
   identityInventory?: NCRForensicIdentityInventory;
 }
@@ -1404,7 +1412,12 @@ export const calculateCumulativeSnapshot = (
       history = eligible;
     }
 
-    const latestOverall = history[history.length - 1];
+    // Current cumulative state honors the explicit source Last Rev. marker.
+    // Historical cutoffs retain activity-based selection to prevent future-revision leakage.
+    const latestOverall =
+      cutoffEndOfDayMs === undefined
+        ? resolveLatestNcrRecord(fullHistory).latestRecord
+        : history[history.length - 1];
     if (!latestOverall) return;
 
     const discRes = resolveCanonicalNcrDiscipline(latestOverall);
@@ -2007,6 +2020,15 @@ export const processNCRData = (
   const identityInventory = buildNCRForensicIdentityInventory(safeData);
   const normalizedData = normalizeNCRData(safeData);
   const grouped = groupNCRByReference(normalizedData);
+  const latestRecordExceptions: NcrDataQualityException[] = [];
+  let explicitMarkerGroups = 0;
+  grouped.forEach((history) => {
+    const resolution = resolveLatestNcrRecord(history);
+    if (resolution.selectionMethod === "LAST_REV_YES") explicitMarkerGroups++;
+    if (resolution.exception) latestRecordExceptions.push(resolution.exception);
+  });
+  const latestRecordResolutionPassed =
+    explicitMarkerGroups === grouped.size && latestRecordExceptions.length === 0;
 
   const { cumulative, cumulativeKPIs, cumulativeEvidence } =
     calculateCumulativeSnapshot(normalizedData, cutoffDate);
@@ -2133,7 +2155,8 @@ export const processNCRData = (
     detailTableGrainParityPassed &&
     disciplineClassificationPassed &&
     crossEngineReconciliationPassed &&
-    sourceIdentityCheckPassed;
+    sourceIdentityCheckPassed &&
+    latestRecordResolutionPassed;
 
   const integrityReport: NCRIntegrityReport = {
     passed: allForensicChecksPassed,
@@ -2163,7 +2186,15 @@ export const processNCRData = (
       detailTableGrainParityPassed,
       disciplineClassificationPassed,
       crossEngineReconciliationPassed,
-      sourceIdentityCheckPassed
+      sourceIdentityCheckPassed,
+      latestRecordResolutionPassed
+    },
+    latestRecordResolution: {
+      groupsAudited: grouped.size,
+      explicitMarkerGroups,
+      exceptionCount: latestRecordExceptions.length,
+      exceptions: latestRecordExceptions,
+      passed: latestRecordResolutionPassed
     },
     identityInventory
   };
