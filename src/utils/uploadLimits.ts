@@ -39,7 +39,7 @@ export const validateZipEntries = (entries: ZipEntryResourceMetadata[]): ZipEntr
   for (const entry of workbooks) {
     const normalized = entry.name.split(String.fromCharCode(92)).join('/').normalize('NFC');
     const pathParts = normalized.split('/');
-    if (!normalized || normalized.startsWith('/') || normalized.includes('\\0') || pathParts.some((part) => part === '..' || part === '.')) {
+    if (!normalized || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized) || normalized.includes(String.fromCharCode(0)) || pathParts.some((part) => part === '..' || part === '.')) {
       throw new Error(`Unsafe ZIP entry path: ${entry.name}`);
     }
     const collisionKey = normalized.toLowerCase();

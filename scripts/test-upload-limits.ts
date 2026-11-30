@@ -21,3 +21,8 @@ assert.equal(addActualZipExpandedBytes(nearAggregateLimit, 1024), UPLOAD_LIMITS.
 throws(() => addActualZipExpandedBytes(nearAggregateLimit, 1025), /combined expanded workbook size limit/);
 throws(() => addActualZipExpandedBytes(0, UPLOAD_LIMITS.maxZipEntryBytes + 1), /expanded size limit/);
 console.log('ZIP_ACTUAL_EXPANSION_AND_PATH_COLLISION_REGRESSION_PASS');
+
+throws(() => validateZipEntries([{name:'C:/outside/register.xlsx',isDirectory:false,compressedBytes:100,uncompressedBytes:100}]), /Unsafe ZIP/);
+throws(() => validateZipEntries([{name:'folder\\\\..\\\\outside.xlsx',isDirectory:false,compressedBytes:100,uncompressedBytes:100}]), /Unsafe ZIP/);
+throws(() => validateZipEntries([{name:'bad' + String.fromCharCode(0) + 'name.xlsx',isDirectory:false,compressedBytes:100,uncompressedBytes:100}]), /Unsafe ZIP/);
+console.log('ZIP_WINDOWS_TRAVERSAL_AND_NUL_PATH_REGRESSION_PASS');
