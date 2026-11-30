@@ -1,0 +1,12 @@
+import { strict as assert } from 'node:assert';
+import { UPLOAD_LIMITS, validateUploadSelection, validateZipEntries } from '../src/utils/uploadLimits';
+const throws = (fn: () => unknown, pattern: RegExp) => assert.throws(fn, pattern);
+validateUploadSelection([{ name: 'register.xlsx', size: 1024 }]);
+throws(() => validateUploadSelection(Array.from({length: UPLOAD_LIMITS.maxSelectedFiles + 1}, (_, i) => ({name: `f${i}.xlsx`, size: 1}))), /Too many files/);
+throws(() => validateUploadSelection([{name:'large.xlsx', size:UPLOAD_LIMITS.maxFileBytes + 1}]), /50 MB/);
+throws(() => validateUploadSelection([{name:'a.xlsx',size:UPLOAD_LIMITS.maxTotalInputBytes},{name:'b.xlsx',size:1}]), /combined limit/);
+assert.equal(validateZipEntries([{name:'folder/register.xlsx',isDirectory:false,compressedBytes:1000,uncompressedBytes:5000},{name:'readme.txt',isDirectory:false,compressedBytes:10,uncompressedBytes:20}]).length,1);
+throws(() => validateZipEntries([{name:'../escape.xlsx',isDirectory:false,compressedBytes:100,uncompressedBytes:100}]), /Unsafe ZIP/);
+throws(() => validateZipEntries([{name:'bomb.xlsx',isDirectory:false,compressedBytes:100,uncompressedBytes:20*1024*1024}]), /compression ratio/);
+throws(() => validateZipEntries(Array.from({length:UPLOAD_LIMITS.maxZipEntries+1},(_,i)=>({name:`f${i}.txt`,isDirectory:false,compressedBytes:1,uncompressedBytes:1}))), /too many entries/);
+console.log('UPLOAD_LIMITS_REGRESSION_PASS');
