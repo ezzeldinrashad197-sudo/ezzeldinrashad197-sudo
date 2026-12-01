@@ -459,10 +459,15 @@ export function buildPresentationViewModel(
     if (cutoffDate && r.submissionDate && r.submissionDate > cutoffDate) return false;
     return true;
   };
-  const monthlyData = data.filter(isMonthlyRow);
-  const cumulativeData = cutoffDate
-    ? data.filter(r => !r.submissionDate || r.submissionDate <= cutoffDate)
+  // Presentation filters define the visible report population, while the full
+  // source dataset remains available below as historical revision context.
+  const visibleData = typeof opts?.matchesFilters === 'function'
+    ? data.filter((row: SubmittalRow) => opts.matchesFilters(row))
     : data;
+  const monthlyData = visibleData.filter(isMonthlyRow);
+  const cumulativeData = cutoffDate
+    ? visibleData.filter(r => !r.submissionDate || r.submissionDate <= cutoffDate)
+    : visibleData;
 
   const activeDataset = mode === 'monthly' ? monthlyData : cumulativeData;
 
@@ -482,7 +487,7 @@ export function buildPresentationViewModel(
 
   // 3. Register-Level Models
   const baseTypesOrder = ['SDW', 'SHD', 'ABD', 'MAR', 'DOC', 'WIR', 'MIR', 'RFI', 'NCR', 'SOR', 'LTR'];
-  const presentBaseTypes = Array.from(new Set(data.map(d => {
+  const presentBaseTypes = Array.from(new Set(visibleData.map(d => {
     if (d.workflowFamily && d.workflowFamily !== 'UNKNOWN') {
       const wf = d.workflowFamily.toUpperCase();
       return wf === 'LETTER' ? 'LTR' : (wf === 'SHD' ? 'SDW' : wf);
