@@ -2787,13 +2787,30 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       [beforeCutoff],
       [beforeCutoff, afterCutoff]
     );
+    const officialSnapshot = buildManagementReportOutput(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff],
+      'ALL',
+      'register',
+      '2026-02-01'
+    );
+    const excelSnapshot = exportOfficialManagementReportXlsx(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff],
+      { cutoffDate: '2026-02-01', skipDownload: true }
+    );
 
     if (
       snapshot.totalSubmittals !== 1 ||
       snapshot.uniquePending !== 1 ||
       snapshot.uniqueApproved !== 0 ||
       latestOverall.uniqueApproved !== 1 ||
-      latestOverall.uniquePending !== 0
+      latestOverall.uniquePending !== 0 ||
+      officialSnapshot.grandTotal.totalSubmittals !== 1 ||
+      officialSnapshot.grandTotal.pending !== 1 ||
+      officialSnapshot.grandTotal.approved !== 0 ||
+      excelSnapshot.registerReport.grandTotal.pending !== 1 ||
+      excelSnapshot.registerReport.grandTotal.approved !== 0
     ) {
       throw new Error(`ER-038 as-of status cutoff mismatch: snapshot=${JSON.stringify(snapshot)}, latest=${JSON.stringify(latestOverall)}`);
     }
