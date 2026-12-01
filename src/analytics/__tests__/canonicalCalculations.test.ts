@@ -34,7 +34,8 @@ import {
   resolveRowRegister,
   resolveUniqueSubmittalStats,
   auditOfficialSourcePopulation,
-  exportOfficialManagementReportXlsx
+  exportOfficialManagementReportXlsx,
+  processUniqueSubmittalEngine
 } from '../managementReportOutput';
 import { calculateExecutiveDashboardData, compileStatsForBaseType } from '../exportHelpers';
 import { buildPresentationViewModel } from '../presentationViewModel';
@@ -2777,6 +2778,26 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       submissionDate: '2026-03-10',
       documentType: 'SDW-STR'
     } as SubmittalRow;
+
+    const historicalEngine = processUniqueSubmittalEngine(
+      [beforeCutoff, afterCutoff],
+      '2026-02-01'
+    );
+    const latestEngine = processUniqueSubmittalEngine(
+      [beforeCutoff, afterCutoff]
+    );
+    const historicalResolution = historicalEngine.get(getSubmissionIdentityKey(beforeCutoff));
+    const latestResolution = latestEngine.get(getSubmissionIdentityKey(beforeCutoff));
+    if (
+      historicalEngine.size !== 1 ||
+      historicalResolution?.managementStatus !== 'PENDING' ||
+      historicalResolution.latest.id !== beforeCutoff.id ||
+      latestEngine.size !== 1 ||
+      latestResolution?.managementStatus !== 'APPROVED' ||
+      latestResolution.latest.id !== afterCutoff.id
+    ) {
+      throw new Error(`ER-038 direct engine cutoff mismatch: historical=${historicalResolution?.managementStatus}/${historicalResolution?.latest.id}, latest=${latestResolution?.managementStatus}/${latestResolution?.latest.id}`);
+    }
 
     const snapshot = resolveUniqueSubmittalStats(
       [beforeCutoff],
