@@ -73,6 +73,21 @@ The current `scripts/test-upload-limits.ts` tests validation helpers; it does no
 
 Record actual emitted expanded bytes, peak memory where measurable, elapsed time, and parsed row count. An assertion that only checks an error message is insufficient.
 
+
+## 6.1 EI source-buffer selection — compatibility question requiring a test
+
+The upload path calls `registerPlatformWorkbookBuffer(rawBuf, file.name)` from `parseWorkbookFile` for every direct workbook and every extracted workbook. The EI module stores a single global `cachedPlatformWorkbook`; each registration replaces the previous buffer. The EI return-date recovery path later reads that single cached workbook and generates EI evidence from it.
+
+Therefore, when a user uploads multiple workbooks in one selection (or multiple workbooks from a ZIP), the buffer used by EI recovery is the last workbook parsed, not a collection of all uploaded sources. This is an observed data-flow property, not yet a proven defect: the intended product contract may deliberately define one authoritative platform workbook.
+
+Before changing it, confirm the expected workflow with tests:
+- Upload one Shop Drawings workbook: EI return-date recovery uses that workbook.
+- Upload Shop Drawings plus unrelated DOC/NCR workbooks in both selection orders: confirm whether EI must still use Shop Drawings.
+- Upload a ZIP containing multiple registers: confirm which source is authoritative and whether source identity is preserved.
+- Upload a workbook without an EI sheet after a workbook with an EI sheet: verify whether the cache is expected to retain the earlier valid EI source or intentionally switch to the latest workbook.
+
+If the contract is “the Shop Drawings source workbook”, the safe future design is to select/cache by an explicit authoritative register identity (and preserve the filename/provenance), rather than relying on last-write-wins. Do not implement that change until the product rule is confirmed and regression-tested.
+
 ## 6. Data-governance compatibility constraints
 
 Do not change:
@@ -92,5 +107,7 @@ Any upload hardening must be validated against the corrected authoritative proje
 **Workbook parse time/row/sheet bounds: OPEN — not demonstrated in the inspected path.**
 
 **Memory-copy reduction: OPTIMIZATION CANDIDATE — requires EI cache compatibility tracing.**
+
+**EI source-buffer selection: NEEDS PRODUCT-CONTRACT TEST — current last-write-wins behavior is confirmed; intended source-selection rule is not yet confirmed.**
 
 No production upload/parser behavior was changed in this review. No PR merge or production deployment is authorized by this document.
