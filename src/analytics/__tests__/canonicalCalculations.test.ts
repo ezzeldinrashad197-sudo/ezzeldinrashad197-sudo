@@ -2754,5 +2754,50 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
     }
   });
 
+  test('ER-038: unique submittal status respects as-of cutoff when later revision exists in full context', () => {
+    const beforeCutoff: SubmittalRow = {
+      id: 'ER038-SUB-1-R0',
+      registerIdentity: 'SDW',
+      discipline: 'STR',
+      submissionRef: 'ER038-SUB-001',
+      docNo: 'ER038-DWG-001',
+      rev: '00',
+      status: 'PENDING',
+      submissionDate: '2026-01-10',
+      documentType: 'SDW-STR'
+    } as SubmittalRow;
+    const afterCutoff: SubmittalRow = {
+      id: 'ER038-SUB-1-R1',
+      registerIdentity: 'SDW',
+      discipline: 'STR',
+      submissionRef: 'ER038-SUB-001',
+      docNo: 'ER038-DWG-001',
+      rev: '01',
+      status: 'APPROVED',
+      submissionDate: '2026-03-10',
+      documentType: 'SDW-STR'
+    } as SubmittalRow;
+
+    const snapshot = resolveUniqueSubmittalStats(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff],
+      '2026-02-01'
+    );
+    const latestOverall = resolveUniqueSubmittalStats(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff]
+    );
+
+    if (
+      snapshot.totalSubmittals !== 1 ||
+      snapshot.uniquePending !== 1 ||
+      snapshot.uniqueApproved !== 0 ||
+      latestOverall.uniqueApproved !== 1 ||
+      latestOverall.uniquePending !== 0
+    ) {
+      throw new Error(`ER-038 as-of status cutoff mismatch: snapshot=${JSON.stringify(snapshot)}, latest=${JSON.stringify(latestOverall)}`);
+    }
+  });
+
   return testResults;
 }
