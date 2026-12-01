@@ -2799,6 +2799,29 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       [beforeCutoff, afterCutoff],
       { cutoffDate: '2026-02-01', skipDownload: true }
     );
+    const rfiRow: SubmittalRow = {
+      id: 'ER038-RFI-001',
+      registerIdentity: 'RFI',
+      discipline: 'STR',
+      docNo: 'RFI-001',
+      rev: '00',
+      status: 'PENDING',
+      submissionDate: '2026-01-15',
+      documentType: 'RFI-STR',
+      logType: 'RFI'
+    } as SubmittalRow;
+    const filteredView = buildPresentationViewModel(
+      [beforeCutoff, afterCutoff, rfiRow],
+      null,
+      'monthly',
+      {
+        cutoffDate: '2026-02-01',
+        matchesFilters: (row: SubmittalRow) => row.id !== afterCutoff.id,
+        isExcludedFromGeneralStats: (row: SubmittalRow) =>
+          (row.documentType || '').toUpperCase().includes('RFI'),
+        excludeFromGeneralStats: true
+      }
+    );
 
     if (
       snapshot.totalSubmittals !== 1 ||
@@ -2810,7 +2833,9 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       officialSnapshot.grandTotal.pending !== 1 ||
       officialSnapshot.grandTotal.approved !== 0 ||
       excelSnapshot.registerReport.grandTotal.pending !== 1 ||
-      excelSnapshot.registerReport.grandTotal.approved !== 0
+      excelSnapshot.registerReport.grandTotal.approved !== 0 ||
+      filteredView.rawDataset.length !== 1 ||
+      filteredView.rawDataset[0].id !== beforeCutoff.id
     ) {
       throw new Error(`ER-038 as-of status cutoff mismatch: snapshot=${JSON.stringify(snapshot)}, latest=${JSON.stringify(latestOverall)}`);
     }
