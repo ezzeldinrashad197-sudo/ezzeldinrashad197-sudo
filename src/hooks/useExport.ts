@@ -296,6 +296,8 @@ export function useExport({ data, activeTab, filterMonthly, filterCumulative, ac
         setIsExporting(true);
         console.log("[Export Diagnostics] Starting PDF export with options:", options);
         const startTime = Date.now();
+        let elementForRestore: HTMLElement | null = null;
+        let originalInlineStyles: { width: string; padding: string; maxWidth: string } | null = null;
 
         try {
             await new Promise(r => setTimeout(r, 100));
@@ -322,9 +324,12 @@ export function useExport({ data, activeTab, filterMonthly, filterCumulative, ac
             }
 
             const htmlFinalEl = element as HTMLElement;
-            const originalWidth = htmlFinalEl.style.width;
-            const originalPadding = htmlFinalEl.style.padding;
-            const originalMaxWidth = htmlFinalEl.style.maxWidth;
+            elementForRestore = htmlFinalEl;
+            originalInlineStyles = {
+                width: htmlFinalEl.style.width,
+                padding: htmlFinalEl.style.padding,
+                maxWidth: htmlFinalEl.style.maxWidth
+            };
 
             htmlFinalEl.style.width = '1500px';
             htmlFinalEl.style.maxWidth = '1500px';
@@ -369,11 +374,6 @@ export function useExport({ data, activeTab, filterMonthly, filterCumulative, ac
             pdf.save(filename);
             const exportDuration = Date.now() - startTime;
             console.log(`[Export Diagnostics] Native Vector PDF Export successful (${totalPages} pages)! Duration: ${exportDuration}ms`);
-            // Restore dimensions immediately after imaging
-            htmlFinalEl.style.width = originalWidth;
-            htmlFinalEl.style.maxWidth = originalMaxWidth;
-            htmlFinalEl.style.padding = originalPadding;
-            
         } catch (error: unknown) {
             document.body.classList.remove('pdf-export');
             console.error('Error generating PDF', error);
@@ -386,6 +386,12 @@ export function useExport({ data, activeTab, filterMonthly, filterCumulative, ac
             }
             setIsError(true);
         } finally {
+            // Always restore the report container, including when rendering or saving fails.
+            if (elementForRestore && originalInlineStyles) {
+                elementForRestore.style.width = originalInlineStyles.width;
+                elementForRestore.style.maxWidth = originalInlineStyles.maxWidth;
+                elementForRestore.style.padding = originalInlineStyles.padding;
+            }
             document.body.classList.remove('pdf-export');
             
             const element = document.getElementById(activeTab === 'presentation' ? 'presentation-container' : 'export-container');
