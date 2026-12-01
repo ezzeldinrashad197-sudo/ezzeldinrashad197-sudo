@@ -55,6 +55,8 @@ export const generatePptxReport = async (
         logoUrl?: string;
         deckType?: 'executive' | 'dossier' | 'full';
         executiveOnly?: boolean;
+        matchesFilters?: (row: SubmittalRow) => boolean;
+        isExcludedFromGeneralStats?: (row: SubmittalRow) => boolean;
     }
 ) => {
     const PptxGenCtor: any = typeof (pptxgen as any) === "function" ? pptxgen : (pptxgen as any).default;
@@ -68,12 +70,20 @@ export const generatePptxReport = async (
     // Define native slide master layout for branding and metadata consistency
     defineStructusightSlideMaster(pres, projectInfo, options);
 
-    let cumulativeWorkingData = data;
-    let monthlyWorkingData = data;
+    // Apply user-selected filters to the report population, but retain the
+    // complete source dataset as revision context for historical calculations.
+    const visibleReportData = mode === 'presentation' && options?.matchesFilters
+        ? data.filter(options.matchesFilters)
+        : data;
+    const generalReportData = (mode === 'monthly' || mode === 'cumulative') && options?.isExcludedFromGeneralStats
+        ? visibleReportData.filter(row => !options.isExcludedFromGeneralStats!(row))
+        : visibleReportData;
+    let cumulativeWorkingData = generalReportData;
+    let monthlyWorkingData = generalReportData;
     
     if (filters) {
-        if (filters.filterCumulative) cumulativeWorkingData = data.filter(filters.filterCumulative);
-        if (filters.filterMonthly) monthlyWorkingData = data.filter(filters.filterMonthly);
+        if (filters.filterCumulative) cumulativeWorkingData = generalReportData.filter(filters.filterCumulative);
+        if (filters.filterMonthly) monthlyWorkingData = generalReportData.filter(filters.filterMonthly);
     }
 
     const isArabic = !!options?.arabicEnabled;
@@ -200,7 +210,7 @@ export const generatePptxReport = async (
 
     // Prepare Base Types
     const orderedPredefinedBaseTypes = ['ABD', 'SDW', 'SHD', 'MAR', 'QS', 'DOC', 'RFI', 'LTR', 'WIR', 'MIR', 'NCR', 'SOR'];
-    const baseTypes = Array.from(new Set(data.map(d => {
+    const baseTypes = Array.from(new Set(visibleReportData.map(d => {
         if (d.workflowFamily && d.workflowFamily !== 'UNKNOWN') {
             const wf = d.workflowFamily.toUpperCase();
             return wf === 'LETTER' ? 'LTR' : wf;
