@@ -480,7 +480,8 @@ export function processUniqueSubmittalEngine(
  */
 export function resolveUniqueSubmittalStats(
   periodRows: SubmittalRow[],
-  fullDataset?: SubmittalRow[]
+  fullDataset?: SubmittalRow[],
+  asOfDate?: Date | string
 ): {
   totalSubmittals: number;
   rev00: number;
@@ -545,7 +546,7 @@ export function resolveUniqueSubmittalStats(
 
   const baseForRevisions =
     fullDataset && fullDataset.length > 0 ? fullDataset : validRows;
-  const subMap = processUniqueSubmittalEngine(baseForRevisions);
+  const subMap = processUniqueSubmittalEngine(baseForRevisions, asOfDate);
 
   let uniqueApproved = 0;
   let uniqueRejected = 0;
