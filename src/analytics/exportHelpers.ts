@@ -83,7 +83,7 @@ export const computeTradeBreakdown = (
         const bucket = buckets.get(key)!;
         const tRows = bucket.rows;
         const s = calculateStats(tRows, refDataset, cutoffStr, projectInfo);
-        const subStats = resolveUniqueSubmittalStats(tRows, refDataset);
+        const subStats = resolveUniqueSubmittalStats(tRows, refDataset, cutoffStr);
         return {
             trade: bucket.trade,
             uniqueRev00: s.totalSubmittalsRev0 || 0,
@@ -164,7 +164,7 @@ export const compileStatsForBaseType = (dataset: SubmittalRow[], bt: string, mon
         const stats = sortedSubRegs.map(subReg => {
             const subData = docRows.filter(d => resolveOfficialSubmittalRegister(d) === subReg);
             const s = calculateStats(subData, fullDataset || dataset, cutoffStr);
-            const subStats = resolveUniqueSubmittalStats(subData, fullDataset || dataset);
+            const subStats = resolveUniqueSubmittalStats(subData, fullDataset || dataset, cutoffStr);
             const tRows = subStats.totalSheets;
             const curUniq = subStats.totalSubmittals;
             const superRows = Math.max(0, tRows - curUniq);
