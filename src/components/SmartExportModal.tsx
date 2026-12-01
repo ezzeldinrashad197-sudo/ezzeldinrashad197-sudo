@@ -251,7 +251,8 @@ export default function SmartExportModal({
                             endDate,
                             monthlyStart: startDate,
                             monthlyEnd: endDate,
-                            cutoffDate: endDate
+                            cutoffDate: endDate,
+                            matchesFilters
                         }
                     );
 
