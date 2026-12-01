@@ -256,7 +256,7 @@ export default function SmartExportModal({
                             cutoffDate: endDate,
                             matchesFilters,
                             isExcludedFromGeneralStats,
-                            excludeFromGeneralStats: scopeMode === 'monthly' || scopeMode === 'cumulative'
+                            excludeFromGeneralStats: true
                         }
                     );
 
