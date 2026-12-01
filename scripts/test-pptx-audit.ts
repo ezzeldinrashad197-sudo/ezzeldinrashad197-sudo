@@ -1,4 +1,5 @@
 import { generatePptxReport } from '../src/analytics/exportEngine';
+import { renderPresentationPdf } from '../src/analytics/presentationPdfRenderer';
 import { calculateExecutiveDashboardData, compileStatsForBaseType } from '../src/analytics/exportHelpers';
 import { buildPresentationViewModel } from '../src/analytics/presentationViewModel';
 import { processNCRData, compileCanonicalNCRPresentationStats } from '../src/analytics/ncr/ncrEngine';
@@ -476,6 +477,30 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
   }
 
   console.log("✔ Verified PPTX Export NCR Tables (This Period & Cumulative): 8 non-truncated headers, exact column alignment, and 100% parity with Engine/Dashboard/ViewModel");
+
+  // Exercise the same native vector PDF renderer used by the application's PDF export hook.
+  // The earlier lightweight jsPDF table below remains as a focused NCR text/table diagnostic.
+  const { pdf: productionPdf, totalPages: productionPdfPages } = await renderPresentationPdf(vm, {
+    pageSize: '16x9',
+    orientation: 'landscape',
+    showProjectInfo: true
+  });
+  const productionPdfBuffer = productionPdf.output('arraybuffer');
+  if (
+    productionPdfPages < 1 ||
+    productionPdfBuffer.byteLength < 1000
+  ) {
+    throw new Error(`Production PDF renderer returned an invalid artifact: pages=${productionPdfPages}, bytes=${productionPdfBuffer.byteLength}`);
+  }
+  const productionPdfDir = path.resolve(process.cwd(), 'evidence', 'certification');
+  if (!fs.existsSync(productionPdfDir)) fs.mkdirSync(productionPdfDir, { recursive: true });
+  const productionPdfPath = path.resolve(productionPdfDir, 'StructuSight-Production-Renderer-Verification.pdf');
+  fs.writeFileSync(productionPdfPath, Buffer.from(productionPdfBuffer));
+  const productionPdfHeader = fs.readFileSync(productionPdfPath, 'latin1').slice(0, 5);
+  if (productionPdfHeader !== '%PDF-') {
+    throw new Error('Production PDF renderer artifact is missing the PDF signature');
+  }
+  console.log(`✔ Generated actual application PDF renderer artifact: ${path.basename(productionPdfPath)} (${productionPdfPages} pages, ${productionPdfBuffer.byteLength} bytes)`);
   console.log("  PPTX Monthly TOTAL Row   :", JSON.stringify(ncrMonthlySlideTable[ncrMonthlySlideTable.length - 1]));
   console.log("  PPTX Cumulative TOTAL Row:", JSON.stringify(ncrCumulativeSlideTable[ncrCumulativeSlideTable.length - 1]));
 
