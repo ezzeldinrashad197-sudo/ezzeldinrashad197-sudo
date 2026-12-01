@@ -308,6 +308,32 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
   const excelBuf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   const parsedRows = parseExcelBuffer(excelBuf, '16- NCR_STR_Master_Log.xlsx');
 
+  // Add one ordinary approved DOC submittal alongside the NCR workbook rows.
+  // NCR-only fixtures legitimately produce zero general executive KPIs because
+  // NCR is rendered in its dedicated register; this mixed fixture verifies the
+  // executive cover is populated from an ordinary document-control workflow.
+  parsedRows.push({
+    id: 'PDF-VERIFY-DOC-001',
+    logType: 'Submittals',
+    docNo: 'DOC-ARCH-PDF-001',
+    rev: '00',
+    status: 'A',
+    discipline: 'ARCH',
+    trade: 'ARCH',
+    documentType: 'DOC',
+    workflowStage: 'Approved',
+    submissionDate: '2026-06-15',
+    dueDate: '2026-06-29',
+    responseDate: '2026-06-20',
+    isLatestRev: true,
+    isRev0: true,
+    overdue: false,
+    sheetNo: '1',
+    contractor: 'Main Contractor',
+    consultant: 'Lead Consultant',
+    remarks: ''
+  } as SubmittalRow);
+
   const monthlyStart = '2026-06-01';
   const cutoffDate = '2026-06-30';
 
@@ -346,6 +372,15 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
     monthlyEnd: cutoffDate,
     cutoffDate
   });
+
+  if (vm.executiveOverview.totalHistoricalRows < 1 || vm.executiveOverview.approved < 1) {
+    throw new Error(
+      `Production PDF executive cover was not populated from the mixed DOC/NCR fixture: rows=${vm.executiveOverview.totalHistoricalRows}, approved=${vm.executiveOverview.approved}`
+    );
+  }
+  console.log(
+    `✔ Verified production PDF executive cover has non-zero live fixture metrics: rows=${vm.executiveOverview.totalHistoricalRows}, approved=${vm.executiveOverview.approved}`
+  );
 
   const ncrVm = vm.registers.find(r => r.baseType === 'NCR');
   if (!ncrVm) {
