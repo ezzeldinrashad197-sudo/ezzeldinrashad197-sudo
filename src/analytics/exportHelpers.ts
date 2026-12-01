@@ -273,7 +273,7 @@ export const compileStatsForBaseType = (dataset: SubmittalRow[], bt: string, mon
       const superRows = Math.max(0, tRows - curUniq);
 
       if (bt !== 'NCR' && bt !== 'SOR' && bt !== 'LTR') {
-        const subStats = resolveUniqueSubmittalStats(dData, fullDataset || dataset);
+        const subStats = resolveUniqueSubmittalStats(dData, fullDataset || dataset, cutoffStr);
         const isRfi = bt === 'RFI';
         return {
           discipline: disc,
