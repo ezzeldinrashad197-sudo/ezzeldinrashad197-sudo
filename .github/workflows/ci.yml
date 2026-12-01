@@ -146,4 +146,5 @@ jobs:
             src/docs/coverage-summary.json
             src/docs/FullRegressionOutput.log
             src/docs/*evidence*.json
+            evidence/certification/*.pdf
             npm-audit-report.json
