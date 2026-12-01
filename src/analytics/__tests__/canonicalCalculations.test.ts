@@ -2834,8 +2834,10 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       officialSnapshot.grandTotal.approved !== 0 ||
       excelSnapshot.registerReport.grandTotal.pending !== 1 ||
       excelSnapshot.registerReport.grandTotal.approved !== 0 ||
-      filteredView.rawDataset.length !== 1 ||
-      filteredView.rawDataset[0].id !== beforeCutoff.id
+      filteredView.rawDataset.length !== 2 ||
+      !filteredView.rawDataset.some(row => row.id === beforeCutoff.id) ||
+      !filteredView.rawDataset.some(row => row.id === rfiRow.id) ||
+      filteredView.monthlyExecutiveOverview.totalHistoricalRows !== 1
     ) {
       throw new Error(`ER-038 as-of status cutoff mismatch: snapshot=${JSON.stringify(snapshot)}, latest=${JSON.stringify(latestOverall)}`);
     }
