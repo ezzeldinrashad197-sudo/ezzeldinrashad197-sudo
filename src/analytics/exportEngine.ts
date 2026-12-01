@@ -78,23 +78,34 @@ export const generatePptxReport = async (
     const generalReportData = (mode === 'monthly' || mode === 'cumulative' || mode === 'presentation') && options?.isExcludedFromGeneralStats
         ? visibleReportData.filter(row => !options.isExcludedFromGeneralStats!(row))
         : visibleReportData;
-    let cumulativeWorkingData = generalReportData;
-    let monthlyWorkingData = generalReportData;
+    // Keep excluded-from-general-KPI records available to their dedicated register
+    // detail slides; use a separate population for executive aggregate metrics.
+    let cumulativeWorkingData = visibleReportData;
+    let monthlyWorkingData = visibleReportData;
+    let cumulativeGeneralWorkingData = generalReportData;
+    let monthlyGeneralWorkingData = generalReportData;
     
     if (filters) {
-        if (filters.filterCumulative) cumulativeWorkingData = generalReportData.filter(filters.filterCumulative);
-        if (filters.filterMonthly) monthlyWorkingData = generalReportData.filter(filters.filterMonthly);
+        if (filters.filterCumulative) {
+            cumulativeWorkingData = visibleReportData.filter(filters.filterCumulative);
+            cumulativeGeneralWorkingData = generalReportData.filter(filters.filterCumulative);
+        }
+        if (filters.filterMonthly) {
+            monthlyWorkingData = visibleReportData.filter(filters.filterMonthly);
+            monthlyGeneralWorkingData = generalReportData.filter(filters.filterMonthly);
+        }
     }
 
     const isArabic = !!options?.arabicEnabled;
     const cutoffDate = options?.monthlyEnd || options?.endDate || options?.cutoffDate;
 
     // Compile Executive Dashboard Data for Monthly and Cumulative scopes
-    const monthlyDashboard = calculateExecutiveDashboardData(monthlyWorkingData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
-    const cumulativeDashboard = calculateExecutiveDashboardData(cumulativeWorkingData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+    const monthlyDashboard = calculateExecutiveDashboardData(monthlyGeneralWorkingData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+    const cumulativeDashboard = calculateExecutiveDashboardData(cumulativeGeneralWorkingData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
 
     const addTradeBreakdownSlides = (scopeDataset: SubmittalRow[], isMonthlyScope: boolean) => {
-        const rows = computeTradeBreakdown(scopeDataset, data, cutoffDate, projectInfo);
+        const tradePopulation = isMonthlyScope ? monthlyGeneralWorkingData : cumulativeGeneralWorkingData;
+        const rows = computeTradeBreakdown(tradePopulation, data, cutoffDate, projectInfo);
         if (rows.length === 0) return;
         const hasUnclassified = rows.some(r => (r.unclassified || 0) > 0);
         const pageSize = 12;
