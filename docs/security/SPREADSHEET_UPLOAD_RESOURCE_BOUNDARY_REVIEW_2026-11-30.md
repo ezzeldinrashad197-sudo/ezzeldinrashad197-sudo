@@ -2,7 +2,7 @@
 
 - Repository: `ezzeldinrashad197-sudo/ezzeldinrashad197-sudo`
 - Branch: `fix/performance-kpi-fast-path`
-- Reviewed head: `40b0033725427fd083e31ceda76ed29caa0acfd9`
+- Reviewed head: `1077ae036bc851115bfcae7b78bf4279a4065c59`
 - Files inspected: `src/hooks/useUpload.ts`, `src/utils/multiFileParser.ts`, `src/utils/uploadLimits.ts`, `src/utils/parser.ts`, `src/analytics/ei/eiLogEngine.ts`, `scripts/test-upload-limits.ts`, and `.github/workflows/ci.yml`.
 - This is a refreshed source review. No parser, upload, or calculation runtime code was modified.
 
@@ -111,3 +111,24 @@ Any upload hardening must be validated against the corrected authoritative proje
 **EI source-buffer selection: NEEDS PRODUCT-CONTRACT TEST — current last-write-wins behavior is confirmed; intended source-selection rule is not yet confirmed.**
 
 No production upload/parser behavior was changed in this review. No PR merge or production deployment is authorized by this document.
+
+## 6.2 EI cache provenance and cross-workbook matching — additional source trace
+
+A deeper trace of `generateEILogFromSubmittalRows` confirms two important details:
+
+- The recovery function reads the single cached workbook without checking whether `cachedWb.fileName` corresponds to the active `rows` dataset or to any row's `sourceWorkbookName`.
+- It builds recovery maps keyed by normalized `SUB Ref.` + revision, and a second fallback map keyed only by normalized `SUB Ref.`. The fallback application does not verify workbook identity, sheet identity, or drawing identity before supplying a missing return date.
+
+The existing EI test suite exercises recovery after explicitly registering one matching Shop Drawings workbook. The inspected scenario does not establish multi-file selection-order behavior or prove that the cached workbook belongs to the active dataset.
+
+This raises a narrower compatibility risk than “last workbook wins” alone: if the cached workbook is unrelated to the active dataset but contains a matching SUB Ref. (or a colliding reference), a missing response date may be filled from that unrelated workbook. This is a code-path risk, not evidence that the current project files contain such a collision or that users have already received incorrect output.
+
+**Required tests before remediation:**
+1. Matching active Shop Drawings workbook and rows: current recovery behavior remains unchanged.
+2. Unrelated cached workbook with no matching SUB Ref.: no date is injected.
+3. Unrelated cached workbook with the same SUB Ref. but a different return date: no cross-source date is injected unless the product contract explicitly allows it.
+4. Same SUB Ref. and revision across different workbooks and drawings: verify the intended source key and prevent ambiguous fallback.
+5. Multi-file selection permutations (Shop Drawings before/after DOC, NCR, or another register) produce deterministic EI results tied to the authoritative source.
+6. A later workbook without an EI-compatible register must not silently displace a valid source unless that is the explicitly approved rule.
+
+**Safe design direction:** bind the raw workbook buffer to an explicit upload/source identity and pass that identity into EI generation; only use recovery evidence whose provenance matches the active Shop Drawings dataset. If a source cannot be identified unambiguously, preserve the missing date and surface a validation warning rather than borrowing a value from an unrelated workbook. This is a recommendation for a future tested change, not a runtime modification in this commit.
