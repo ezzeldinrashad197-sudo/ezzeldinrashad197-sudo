@@ -214,6 +214,8 @@ export default function SmartExportModal({
                 startDate,
                 endDate,
                 cutoffDate: endDate,
+                matchesFilters,
+                isExcludedFromGeneralStats,
                 primaryColor,
                 accentColor,
                 pageSize,
