@@ -72,10 +72,10 @@ export const generatePptxReport = async (
 
     // Apply user-selected filters to the report population, but retain the
     // complete source dataset as revision context for historical calculations.
-    const visibleReportData = mode === 'presentation' && options?.matchesFilters
+    const visibleReportData = options?.matchesFilters
         ? data.filter(options.matchesFilters)
         : data;
-    const generalReportData = (mode === 'monthly' || mode === 'cumulative') && options?.isExcludedFromGeneralStats
+    const generalReportData = (mode === 'monthly' || mode === 'cumulative' || mode === 'presentation') && options?.isExcludedFromGeneralStats
         ? visibleReportData.filter(row => !options.isExcludedFromGeneralStats!(row))
         : visibleReportData;
     let cumulativeWorkingData = generalReportData;
