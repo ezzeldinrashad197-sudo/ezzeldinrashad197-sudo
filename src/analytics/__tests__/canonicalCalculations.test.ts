@@ -2839,7 +2839,7 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       !filteredView.rawDataset.some(row => row.id === rfiRow.id) ||
       filteredView.monthlyExecutiveOverview.totalHistoricalRows !== 1
     ) {
-      throw new Error(`ER-038 as-of status cutoff mismatch: snapshot=${JSON.stringify(snapshot)}, latest=${JSON.stringify(latestOverall)}`);
+      throw new Error(`ER-038 as-of status cutoff mismatch: snapshot=${JSON.stringify(snapshot)}, latest=${JSON.stringify(latestOverall)}, officialGrandTotal=${JSON.stringify(officialSnapshot.grandTotal)}, excelGrandTotal=${JSON.stringify(excelSnapshot.registerReport.grandTotal)}, filteredView=${JSON.stringify({raw: filteredView.rawDataset.length, historical: filteredView.monthlyExecutiveOverview.totalHistoricalRows})}`);
     }
   });
 
