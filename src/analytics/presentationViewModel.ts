@@ -461,9 +461,15 @@ export function buildPresentationViewModel(
   };
   // Presentation filters define the visible report population, while the full
   // source dataset remains available below as historical revision context.
-  const visibleData = typeof opts?.matchesFilters === 'function'
-    ? data.filter((row: SubmittalRow) => opts.matchesFilters(row))
-    : data;
+  const visibleData = data.filter((row: SubmittalRow) => {
+    if (typeof opts?.matchesFilters === 'function' && !opts.matchesFilters(row)) return false;
+    if (
+      opts?.excludeFromGeneralStats === true &&
+      typeof opts?.isExcludedFromGeneralStats === 'function' &&
+      opts.isExcludedFromGeneralStats(row)
+    ) return false;
+    return true;
+  });
   const monthlyData = visibleData.filter(isMonthlyRow);
   const cumulativeData = cutoffDate
     ? visibleData.filter(r => !r.submissionDate || r.submissionDate <= cutoffDate)
