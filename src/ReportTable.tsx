@@ -646,7 +646,7 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
       managementGroupingMode,
       managementCutoffDate
     );
-  }, [nonNcrFilteredData, contextDataset, selectedManagementRegister, managementGroupingMode]);
+  }, [nonNcrFilteredData, contextDataset, selectedManagementRegister, managementGroupingMode, managementCutoffDate]);
 
   const sourcePopulationAudit = useMemo(() => {
     return auditOfficialSourcePopulation(filteredData, contextDataset);
@@ -657,7 +657,7 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
     return officialManagementReport.availableRegisters.map(reg =>
       buildManagementReportOutput(nonNcrFilteredData, contextDataset, reg, 'register', managementCutoffDate)
     );
-  }, [showAllRegisterTables, officialManagementReport.availableRegisters, nonNcrFilteredData, contextDataset]);
+  }, [showAllRegisterTables, officialManagementReport.availableRegisters, nonNcrFilteredData, contextDataset, managementCutoffDate]);
 
   const openReconciliationCell = useCallback((
     row: ManagementDisciplineRow,
