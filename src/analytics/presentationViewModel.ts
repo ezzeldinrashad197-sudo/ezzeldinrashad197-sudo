@@ -461,25 +461,27 @@ export function buildPresentationViewModel(
   };
   // Presentation filters define the visible report population, while the full
   // source dataset remains available below as historical revision context.
-  const visibleData = data.filter((row: SubmittalRow) => {
-    if (typeof opts?.matchesFilters === 'function' && !opts.matchesFilters(row)) return false;
-    if (
-      opts?.excludeFromGeneralStats === true &&
-      typeof opts?.isExcludedFromGeneralStats === 'function' &&
-      opts.isExcludedFromGeneralStats(row)
-    ) return false;
-    return true;
-  });
+  const visibleData = data.filter((row: SubmittalRow) =>
+    typeof opts?.matchesFilters !== 'function' || opts.matchesFilters(row)
+  );
   const monthlyData = visibleData.filter(isMonthlyRow);
   const cumulativeData = cutoffDate
     ? visibleData.filter(r => !r.submissionDate || r.submissionDate <= cutoffDate)
     : visibleData;
+  // General-stat exclusions must not erase rows from the dedicated register
+  // breakdowns; keep a separate population for executive aggregates.
+  const monthlyGeneralData = opts?.excludeFromGeneralStats === true && typeof opts?.isExcludedFromGeneralStats === 'function'
+    ? monthlyData.filter((row: SubmittalRow) => !opts.isExcludedFromGeneralStats(row))
+    : monthlyData;
+  const cumulativeGeneralData = opts?.excludeFromGeneralStats === true && typeof opts?.isExcludedFromGeneralStats === 'function'
+    ? cumulativeData.filter((row: SubmittalRow) => !opts.isExcludedFromGeneralStats(row))
+    : cumulativeData;
 
   const activeDataset = mode === 'monthly' ? monthlyData : cumulativeData;
 
   // 1. Executive Dashboard Data (passing projectInfo consistently for SLA accuracy)
-  const monthlyDashData = calculateExecutiveDashboardData(monthlyData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
-  const cumulativeDashData = calculateExecutiveDashboardData(cumulativeData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+  const monthlyDashData = calculateExecutiveDashboardData(monthlyGeneralData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+  const cumulativeDashData = calculateExecutiveDashboardData(cumulativeGeneralData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
   const dashData = mode === 'monthly' ? monthlyDashData : cumulativeDashData;
 
   const monthlyExecutiveOverview = buildSnapshotFromDash(monthlyDashData, projectInfo, isArabic);
@@ -634,8 +636,8 @@ export function buildPresentationViewModel(
   });
 
   // 4. Trade Breakdown (Monthly & Cumulative)
-  const monthlyTrades = computeTradeBreakdown(monthlyData, data, cutoffDate, projectInfo);
-  const cumulativeTrades = computeTradeBreakdown(cumulativeData, data, cutoffDate, projectInfo);
+  const monthlyTrades = computeTradeBreakdown(monthlyGeneralData, data, cutoffDate, projectInfo);
+  const cumulativeTrades = computeTradeBreakdown(cumulativeGeneralData, data, cutoffDate, projectInfo);
 
   // 5. Appendices (Pending Overdue on latest valid revision + Rejected Historical Events sorted monotonically)
   const slaDays = projectInfo?.slaDays?.default ?? 14;
