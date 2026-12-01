@@ -234,8 +234,8 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
      }[] = [];
      rowsByDocTypeLabel.forEach((matchingRows, typeLabel) => {
          const scopedContext = getScopedContextForRows(matchingRows);
-         const stats = calculateStats(matchingRows, scopedContext, undefined, projectInfo);
-         const submittalStats = resolveUniqueSubmittalStats(matchingRows, scopedContext);
+         const stats = calculateStats(matchingRows, scopedContext, managementCutoffDate, projectInfo);
+         const submittalStats = resolveUniqueSubmittalStats(matchingRows, scopedContext, managementCutoffDate);
          let criticalCount = 0;
          for (let i = 0; i < matchingRows.length; i++) {
            const d = matchingRows[i];
