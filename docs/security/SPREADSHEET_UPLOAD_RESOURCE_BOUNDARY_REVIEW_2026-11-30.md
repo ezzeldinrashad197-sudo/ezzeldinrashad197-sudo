@@ -1,45 +1,96 @@
-# Spreadsheet Upload Resource-Boundary Review — 2026-11-30
+# Spreadsheet Upload Resource-Boundary Review — refreshed 2026-12-01
 
-- Reviewed branch: `fix/performance-kpi-fast-path`
-- Reviewed head: `55c48c3696b6734290394551f816a87c142a32e1`
-- Scope: static review of `src/hooks/useUpload.ts`, `src/utils/multiFileParser.ts`, and `src/utils/excelParser.worker.ts`.
-- No runtime code changed in this review.
+- Repository: `ezzeldinrashad197-sudo/ezzeldinrashad197-sudo`
+- Branch: `fix/performance-kpi-fast-path`
+- Reviewed head: `40b0033725427fd083e31ceda76ed29caa0acfd9`
+- Files inspected: `src/hooks/useUpload.ts`, `src/utils/multiFileParser.ts`, `src/utils/uploadLimits.ts`, `src/utils/parser.ts`, `src/analytics/ei/eiLogEngine.ts`, `scripts/test-upload-limits.ts`, and `.github/workflows/ci.yml`.
+- This is a refreshed source review. No parser, upload, or calculation runtime code was modified.
 
-## Confirmed implementation observations
+## 1. Controls now present (correction to the 2026-11-30 review)
 
-1. `useUpload.handleFileUpload` passes the entire browser FileList to `processMultiUpload` without checking file count, per-file byte size, or aggregate byte size.
-2. `processMultiUpload` creates a `Promise.all` over every selected file. Therefore, top-level upload concurrency is unbounded by this function.
-3. For ZIP uploads, `JSZip.loadAsync(file)` is called before any explicit archive-entry count, declared uncompressed-size, compression-ratio, or path validation.
-4. Every eligible XLSX/XLS entry is selected, and up to four entries per ZIP are expanded concurrently. Multiple ZIP files can be expanded concurrently because of the outer `Promise.all`.
-5. Extracted entries are converted to Blob/File, read into ArrayBuffers for workbook registration, and then parsed. This can create multiple in-memory copies of untrusted workbook content.
-6. `excelParser.worker.ts` catches parser exceptions and returns an error, but the worker protocol does not impose byte, sheet-count, row-count, or execution-time limits.
+The earlier review described an older code state. The current branch has since added explicit upload validation and sequential processing. The following controls are present:
 
-These observations establish missing explicit resource boundaries in the reviewed code path. They do not by themselves prove a remotely exploitable vulnerability; practical impact depends on browser memory, ZIP structure, file sizes, and surrounding UI constraints.
+- Maximum 20 selected files.
+- Maximum 50 MiB per selected file and 100 MiB combined compressed input.
+- ZIP maximum 100 entries and 40 eligible workbook entries.
+- ZIP workbook maximum 100 MiB declared expanded size per entry and 250 MiB combined declared expanded size.
+- Declared compression ratio limit of 100:1 for entries larger than 1 MiB.
+- ZIP workbook path checks for absolute paths, Windows drive paths, dot segments, NUL characters, and duplicate normalized case-insensitive paths.
+- Actual expanded-byte accumulator checks per entry and aggregate total.
+- `processMultiUpload` validates selection before processing and processes selected files sequentially.
+- ZIP workbook entries are extracted and parsed sequentially (not with the earlier four-at-a-time pattern).
+- `useUpload.handleFileUpload` resets loading state and clears the file input in `finally`.
+- Excel parsing uses a worker pool capped at 1–4 workers according to hardware concurrency, with queued tasks.
 
-## Recommended containment controls
+The current CI includes Gate 0.11 (`npm run test:upload-limits`). The tests cover selection limits, declared metadata, traversal/path collision checks, and the arithmetic accumulator boundary.
 
-Implement and test the following in a dedicated change:
+## 2. Remaining ZIP preventive-bound gap — still open
 
-- Reject uploads above a documented file-count limit.
-- Enforce per-file and aggregate compressed-byte limits before reading file contents.
-- For ZIP files, inspect central-directory metadata and reject excessive entry counts, total declared uncompressed bytes, per-entry size, and suspicious compression ratios before extraction.
-- Reject encrypted archives, unsupported compression methods, path traversal names, and duplicate normalized entry paths.
-- Bound total extracted workbook count and total parsed rows; do not let a ZIP bypass the same limits applied to direct files.
-- Bound concurrency across all selected files, not only entries within each archive.
-- Avoid retaining redundant full ArrayBuffer copies where the workbook registration cache does not require them.
-- Ensure UI loading state is reset in a `finally` block and clear the file input after success/failure so the same file can be selected again.
-- Add tests for oversized direct files, oversized aggregate selection, ZIP bomb metadata, excessive entry counts, nested ZIPs, malformed archives, duplicate paths, and concurrency limits.
+The current ZIP flow in `src/utils/multiFileParser.ts` is:
 
-## Product compatibility requirements
+1. `new JSZip().loadAsync(file)` loads/parses the archive.
+2. Only after loading does the application enumerate `contents.files` and call `validateZipEntries`.
+3. Each workbook entry is materialized using `zipEntry.async('blob')`.
+4. Only after the Blob is fully materialized does `addActualZipExpandedBytes(..., blob.size)` enforce actual expanded-byte limits.
+5. The Blob is then wrapped in a File and passed to the workbook parser.
 
-Before shipping upload controls, verify with the authoritative project files:
-- Current Shop Drawings workbook: 7,699 physical rows; drawing-instance identity uses `(SUB Ref., DWG No.)`; 249 STR rows have blank DWG No. and must remain visible as exceptions, not silently counted as drawing instances.
-- Current NCR workbook: 604 physical rows, 477 unique NCR references, and exactly one `Last Rev. = Yes` per reference group.
-- Historical fixture tests must remain unchanged and separately versioned.
-- Verify dashboard, register, filters, KPI calculations, and PDF/PPTX exports remain consistent after parsing.
+Consequences:
+- The entry-count cap is applied after JSZip has parsed and constructed the archive entry collection.
+- Declared expanded-size and compression-ratio checks are useful pre-extraction metadata checks, but they rely on archive metadata.
+- The actual-byte accumulator is a post-materialization consistency check; it does not stop the decompressor before an over-limit Blob has been allocated.
+- Therefore the current code does not yet demonstrate a hard preventive decompression-memory bound.
 
-## Release gate
+**Disposition: OPEN.** Do not describe ZIP-bomb/resource-exhaustion protection as fully preventive until bounded streaming extraction or isolated extraction with hard memory/time limits is implemented and adversarially tested.
 
-**Status: OPEN — code change and adversarial tests still required.**
+## 3. Remaining workbook parser resource limits
 
-Do not treat the successful CI run as proof that untrusted spreadsheet/ZIP resource exhaustion is mitigated. Do not replace `xlsx` or change protected calculation engines as part of this containment task without compatibility tests and review. No merge or production deployment is authorized by this document.
+The current worker pool limits concurrent parser workers to at most four, and the upload path processes files sequentially. However, the inspected worker protocol and parser path do not establish explicit application-level limits for:
+- maximum worksheet count,
+- maximum rows/cells parsed from a workbook,
+- maximum parser execution time or cancellation,
+- maximum total parsed rows across a multi-file selection.
+
+These are defense-in-depth opportunities. Their practical priority should be assessed against the actual workbook formats and measured browser resource use; do not treat their absence as proof of a demonstrated exploit.
+
+## 4. Memory-copy observation
+
+For each workbook, `parseWorkbookFile` first reads `file.arrayBuffer()` and registers it with `registerPlatformWorkbookBuffer`. That registration stores a `buffer.slice(0)` copy. The normal `parseExcelFile(file)` path then reads the File again to obtain the parser buffer (and transfers it to a worker when workers are available).
+
+This means the path can temporarily hold multiple full-size representations of the same workbook. The registration cache is used by the EI log workflow, so removing it or changing its semantics without tracing consumers would be unsafe. A future optimization should determine whether the cache can accept a transferable/owned buffer or be populated only for the relevant source workbook, while preserving EI behavior.
+
+## 5. Required adversarial integration tests
+
+The current `scripts/test-upload-limits.ts` tests validation helpers; it does not exercise the complete ZIP decompression path. Before closing this item, add tests against the real `processMultiUpload` flow:
+
+1. Normal ZIP with multiple supported Excel workbooks imports and reconciles.
+2. Declared per-entry and aggregate expanded sizes over the caps are rejected before inflation.
+3. A deceptive/inconsistent archive cannot cause emitted decompressed output beyond a hard byte budget.
+4. Entry-count floods are rejected within a bounded resource budget.
+5. Malformed, truncated, encrypted, CRC-invalid, and unsupported-compression archives fail safely.
+6. Cancellation and exceptions release resources and always reset the upload UI.
+7. A workbook with excessive sheet/row/cell counts or excessive parse time is bounded safely.
+8. Shop Drawings and authoritative NCR parsing, reconciliation, and export behavior remain unchanged.
+
+Record actual emitted expanded bytes, peak memory where measurable, elapsed time, and parsed row count. An assertion that only checks an error message is insufficient.
+
+## 6. Data-governance compatibility constraints
+
+Do not change:
+- authoritative NCR classification, unique-reference grouping, or open/closed definitions;
+- Shop Drawings identity based on `(SUB Ref., DWG No.)`;
+- protected calculation engines or revision-resolution rules;
+- historical source datasets or certified expected results.
+
+Any upload hardening must be validated against the corrected authoritative project workbooks and the existing forensic/regression suite. The current review does not independently re-certify those workbook contents.
+
+## 7. Release disposition
+
+**Selection limits and sequential processing: PRESENT and covered by helper-level CI tests.**
+
+**ZIP decompression preventive bound: OPEN — actual decompression still occurs before the actual-byte accumulator check.**
+
+**Workbook parse time/row/sheet bounds: OPEN — not demonstrated in the inspected path.**
+
+**Memory-copy reduction: OPTIMIZATION CANDIDATE — requires EI cache compatibility tracing.**
+
+No production upload/parser behavior was changed in this review. No PR merge or production deployment is authorized by this document.
