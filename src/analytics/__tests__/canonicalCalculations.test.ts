@@ -2823,7 +2823,22 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       }
     );
 
+    const presentationView = buildPresentationViewModel(
+      [beforeCutoff, afterCutoff, rfiRow],
+      null,
+      'presentation',
+      {
+        cutoffDate: '2026-02-01',
+        matchesFilters: (row: SubmittalRow) => row.id !== afterCutoff.id,
+        isExcludedFromGeneralStats: (row: SubmittalRow) =>
+          (row.documentType || '').toUpperCase().includes('RFI'),
+        excludeFromGeneralStats: true
+      }
+    );
     if (
+      presentationView.rawDataset.length !== 2 ||
+      presentationView.executiveOverview.totalHistoricalRows !== 1 ||
+      !presentationView.registers.some(register => register.baseType === 'RFI') ||
       snapshot.totalSubmittals !== 1 ||
       snapshot.uniquePending !== 1 ||
       snapshot.uniqueApproved !== 0 ||
