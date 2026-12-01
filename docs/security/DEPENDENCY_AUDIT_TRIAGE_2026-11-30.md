@@ -1,14 +1,14 @@
-# Dependency Audit Triage — 2026-11-30
+# Dependency Audit Triage — refreshed 2026-12-01
 
 - Repository: `ezzeldinrashad197-sudo/ezzeldinrashad197-sudo`
 - Branch: `fix/performance-kpi-fast-path`
-- Source commit: `7c02bf7234aab249838a73f4dcd3d4aa1ee54c3b`
-- Evidence: GitHub Actions run [46432279799](https://github.com/ezzeldinrashad197-sudo/ezzeldinrashad197-sudo/actions/runs/46432279799), artifact `structusight-certification-evidence` (artifact ID `15386440237`), file `npm-audit-report.json`.
-- Scope: dependency inventory and remediation triage only. No dependency or runtime code was changed by this report.
+- Reviewed commit: `fab62f0961a025429a9684a5482592e859babd43`
+- Evidence: GitHub Actions run [46602610194](https://github.com/ezzeldinrashad197-sudo/ezzeldinrashad197-sudo/actions/runs/46602610194), artifact `structusight-certification-evidence`, artifact ID `15464243789`, file `npm-audit-report.json`.
+- Scope: refreshed dependency inventory and remediation triage. No dependency or runtime code was changed by this report.
 
-## 1. Captured result
+## 1. Current captured result
 
-The CI audit examined 1,115 installed packages and reported 47 vulnerability findings:
+The audit reports 47 findings across 1,284 dependency entries:
 
 | Severity | Findings |
 |---|---:|
@@ -18,46 +18,55 @@ The CI audit examined 1,115 installed packages and reported 47 vulnerability fin
 | Low | 2 |
 | **Total** | **47** |
 
-The report was successfully included in the CI evidence artifact. The audit step is intentionally non-blocking, so the successful workflow does not mean the dependency vulnerabilities are resolved.
+Dependency entries (prod 622, dev 480, optional 243, peer 3) are inventory counts, not vulnerability counts. The CI audit step is non-blocking; a green workflow does not mean these findings are resolved.
 
-## 2. Highest-priority findings
+## 2. Critical finding — cross-spawn
 
-### Critical
+- Installed node: `node_modules/cross-spawn` version `7.0.6`.
+- Advisory: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), command injection on Windows when spawning batch files.
+- Reported affected range: `>=7.0.0 <7.1.0`; npm reports an automatic fix is available.
+- Lockfile marks this node `devOptional: true`. Observed dependency paths include `@modelcontextprotocol/sdk` and `foreground-child` (also devOptional), and `cross-env` (dev). `firebase-tools` is itself a dev dependency.
+- Interpretation: current lockfile evidence points to development/optional dependency paths, but this alone is not a definitive production reachability analysis. Do not label this as confirmed production exposure or as harmless. Capture and inspect a production-only audit (`npm audit --omit=dev`) and the actual deployed runtime dependency tree before closing it.
+- Remediation: use npm's compatible non-breaking fix, regenerate the lockfile through a clean install, inspect all resolved parents, and rerun the complete CI suite. Do not hand-edit lockfile versions.
 
-- `proxy-addr`, installed at `node_modules/proxy-addr`, affected range 1.1.0–2.0.7.
-- Advisory: [GHSA-jqcg-44mw-7w3h](https://github.com/advisories/GHSA-jqcg-44mw-7w3h).
-- CVSS 3.1 score reported by npm: 9.1. The issue concerns IP spoofing involving IPv4-mapped IPv6 trust subnets.
-- The lockfile identifies two parents: root `express` 5.2.1 (`proxy-addr: ^2.0.7`) and nested `firebase-tools/node_modules/express` 4.22.3 (`proxy-addr: ~2.0.7`); both currently resolve to `proxy-addr` 2.0.7. The npm advisory affects versions below 2.0.8, and npm reports a fix is available. A targeted override to a verified 2.0.8+ release is a candidate, but it must be applied through a lockfile-consistent install and tested for both Express trees, including proxy-trust behavior.
+## 3. High findings
 
-### High — direct runtime dependencies
-
-| Package | Locked version | Finding | Triage |
+| Package | Locked version | Finding / fix status | Safe disposition |
 |---|---:|---|---|
-| `xlsx` | 0.18.5 | Prototype pollution and ReDoS; [GHSA-4r6h-8v6p-xvw6](https://github.com/advisories/GHSA-4r6h-8v6p-xvw6), [GHSA-5pgg-2g8v-p4x9](https://github.com/advisories/GHSA-5pgg-2g8v-p4x9) | npm reports no fix. Treat spreadsheet ingestion as a priority risk. Evaluate a maintained compatible parser or supported vendor release; do not silently swap libraries without regression tests against real project workbooks. |
-| `vite` | 6.4.3 | Multiple advisories, including Windows editor command handling and filesystem exposure; [GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm) | npm reports a fix. Update within a supported compatible range and run build/dev-server security regression checks. |
-| `pptxgenjs` | 4.0.1 | High finding inherited from `image-size`, including parser denial-of-service advisories [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) and [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr) | npm suggests 4.0.0, which is a downgrade from the locked 4.0.1. Do not apply automatically. Inspect the transitive graph and test a safe override or supported package release. |
-| `firebase` | 12.14.0 | High finding through Firestore / gRPC dependency chain | npm suggests 9.14.0, a major downgrade. Treat this recommendation as unsafe without a deliberate Firebase compatibility review. |
-| `@firebase/rules-unit-testing` | 5.0.2 (dev dependency) | High finding inherited through Firebase | npm suggests 2.0.7, a major downgrade. Upgrade only after emulator API and rules-test compatibility checks. |
+| `xlsx` | 0.18.5 | Prototype pollution and ReDoS; [GHSA-4r6h-8v6p-xvw6](https://github.com/advisories/GHSA-4r6h-8v6p-xvw6), [GHSA-5pgg-2g8v-p4x9](https://github.com/advisories/GHSA-5pgg-2g8v-p4x9); no npm automatic fix | Core spreadsheet ingestion dependency. Keep migration/vendor replacement as a deliberate compatibility project; do not silently swap parsers. Maintain strict upload controls and adversarial workbook tests. |
+| `vite` | 6.4.3 | Multiple advisories; affected through 6.4.3; compatible fix reported available | Update within the supported major range, regenerate lockfile, then run lint, build, dev-server security checks and full CI. |
+| `firebase` | 12.14.0 | High findings through Firestore/gRPC dependency chain; npm proposes 9.14.0 (major downgrade) | Do not apply npm's proposed downgrade. Review Firebase SDK advisories and supported patched release path separately. |
+| `@firebase/rules-unit-testing` | 5.0.2 | High finding inherited through Firebase; npm proposes 2.0.7 (major downgrade) | Do not downgrade automatically. Validate emulator API compatibility before any deliberate migration. |
+| `pptxgenjs` | 4.0.1 | High finding inherited from `image-size`; npm proposes 4.0.0 (downgrade) | Do not downgrade blindly. Inspect and test a compatible transitive resolution or supported package release. |
 
-Other direct packages reported by the audit include `firebase-admin` 14.3.0 (moderate), `firebase-tools` 15.36.0 (dev dependency, moderate), and `drizzle-kit` 0.31.10 (dev dependency, moderate). Their transitive advisories must be assessed by runtime exposure and dependency path, not package name alone.
+## 4. Other direct dependency findings
 
-## 3. Important interpretation limits
+- `firebase-admin` 14.3.0: moderate finding through `@google-cloud/storage`; npm reports a fix is available. Evaluate a compatible update within the declared `^14.0.0` range and test Admin SDK, Firestore and Storage integration.
+- `firebase-tools` 15.36.0: development dependency; moderate findings. Do not accept suggested major downgrades without emulator/toolchain compatibility testing.
+- `drizzle-kit` 0.31.10: development dependency; moderate findings. Do not accept suggested major downgrades without migration-tool compatibility testing.
+- Additional transitive findings must be triaged by exact parent path and whether the dependency is present in the deployed runtime, not by package name alone.
 
-- The npm JSON report provides the installed package node and vulnerability metadata, but this triage does not establish exploitability in the deployed Cloud Run revision.
-- The audit output did not provide a dependable production-versus-development flag for every transitive finding. Direct dependency classification above was cross-checked against `package.json`; transitive reachability still requires dependency-path inspection.
-- `npm audit fix --force` must not be used. Several suggested fixes are major downgrades (Firebase, Firebase Rules Unit Testing, Firebase Tools, PptxGenJS, Drizzle Kit) and could break runtime or test behavior.
-- The `xlsx` finding has no npm-reported automatic fix. This is especially relevant because spreadsheet import is a core product function.
-- This audit was generated in CI on 2026-11-30. Re-run it after any dependency changes; advisory databases and lockfile resolution can change.
+## 5. Previously critical proxy-addr finding — remediated in current branch
 
-## 4. Safe remediation sequence
+The earlier `proxy-addr` critical advisory was addressed with an override to version `2.0.8`. The current CI test `scripts/test-proxy-addr-patch.ts` checks the application root and Express resolution, checks Firebase Tools' nested Express when present, and verifies IPv4-mapped IPv6 subnet behavior. The current lockfile and test therefore no longer support describing `proxy-addr` 2.0.7 as the active critical finding. Keep this regression test in place.
 
-1. Resolve the `proxy-addr` parent path and patch to a verified fixed release; add tests for trusted proxy configuration and spoofed IPv4-mapped IPv6 addresses.
-2. Contain spreadsheet-import risk immediately: enforce upload byte limits, ZIP entry count and expanded-size limits, reject malformed archives, and process untrusted workbooks with bounded resource usage. These controls must be verified in the actual upload path.
-3. Decide the `xlsx` strategy: compatible maintained parser/vendor release or a controlled migration. Preserve workbook semantics and test the current corrected Shop Drawings and NCR workbooks.
-4. Patch Vite and review the Firebase/PPTX dependency trees without major downgrades.
-5. Re-run lint, unit/integration tests, workbook forensic reconciliation, PDF/PPTX/XLSX export parity, emulator security tests, build, and CI audit.
-6. Re-run SonarCloud Quality Gate. A green GitHub Actions job does not override a failed SonarCloud gate.
+## 6. Interpretation and release limits
 
-## 5. Release status
+- The audit report does not establish exploitability in the deployed Cloud Run revision.
+- The `devOptional` marker is useful evidence, but production-only audit and runtime dependency-tree inspection are still required before closing the `cross-spawn` item.
+- The `xlsx` dependency remains a material risk because it is directly used for workbook processing and has no npm-reported automatic fix. Upload byte, archive entry, and expanded-size controls reduce exposure but do not replace a maintained parser.
+- ZIP handling still has a separate preventive-bound gap: the current JSZip flow materializes decompressed workbook content before the post-inflation actual-byte check. See `docs/security/ZIP_RUNTIME_RESOURCE_ENFORCEMENT_GAP_2026-11-30.md`. Do not claim decompression-bomb protection is fully enforced until bounded streaming or isolated hard resource limits are demonstrated.
+- Regression compliance of 20/20 and a passing certification workflow are not equivalent to 100% code coverage; coverage instrumentation remains `NOT_INSTRUMENTED`.
 
-Dependency remediation remains **OPEN**. This report is evidence capture and prioritization, not a security fix. No protected calculation/security baseline was changed. No merge or production deployment is authorized by this report.
+## 7. Recommended next sequence
+
+1. Capture `npm audit --omit=dev --json` from the same clean lockfile and compare it with the full audit; inspect the production install/runtime dependency tree.
+2. Apply compatible fixes for `vite` and `firebase-admin) in a controlled dependency-only change, then run the complete certification workflow.
+3. Resolve `cross-spawn` with npm's compatible fix and confirm it is absent from production runtime dependencies where appropriate.
+4. Keep the `xlsx` parser decision explicit; do not change workbook semantics or the corrected Shop Drawings/NCR ground truth.
+5. Implement and test preventive ZIP decompression limits in the actual upload path before calling ZIP resource protection complete.
+6. Re-run dependency audit, regression, emulator, export, and deployment smoke tests; inspect SonarCloud Quality Gate separately.
+
+## 8. Release disposition
+
+**Dependency remediation: OPEN.** The current CI evidence is useful and the previous `proxy-addr` critical issue is patched, but the current audit still reports one critical, 16 high, 28 moderate, and two low findings. No merge or production deployment is authorized by this report.
