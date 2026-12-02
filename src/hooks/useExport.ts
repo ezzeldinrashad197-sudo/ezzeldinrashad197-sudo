@@ -6,6 +6,7 @@ import pptxgen from "pptxgenjs";
 import { generatePptxReport } from '../analytics/exportEngine';
 import { buildPresentationViewModel } from '../analytics/presentationViewModel';
 import { renderPresentationPdf } from '../analytics/presentationPdfRenderer';
+import { validatePresentationPdf } from '../analytics/pdfValidationGate';
 import { ProjectSettings, SubmittalRow } from '../types';
 import { useLanguage } from '../utils/i18n';
 import { sanitizeClonedDomForHtml2Canvas, computeSafeHtml2CanvasScale } from '../utils/pdfDomSanitizer';
@@ -370,6 +371,17 @@ export function useExport({ data, activeTab, filterMonthly, filterCumulative, ac
                 customHeader: options?.customHeader,
                 customFooter: options?.customFooter
             });
+
+            const validation = validatePresentationPdf(pdf, viewModel, {
+                requireExecutiveKpi: !Array.isArray(options?.selectedSections) ||
+                    options.selectedSections.includes('cover') ||
+                    options.selectedSections.includes('metrics')
+            });
+            if (!validation.passed) {
+                console.error('[PDF Validation] Presentation PDF failed validation:', validation);
+                throw new Error("PDF Export Validation Failed");
+            }
+            console.log('[PDF Validation] Passed:', validation);
 
             pdf.save(filename);
             const exportDuration = Date.now() - startTime;

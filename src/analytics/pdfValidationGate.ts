@@ -26,11 +26,17 @@ export interface PDFValidationResult {
  * 2. Visual content detection (ensures pages are not blank white rectangles)
  * 3. Text presence verification (verifies title and KPI metrics exist in stream)
  */
+export interface PDFValidationOptions {
+  requireExecutiveKpi?: boolean;
+}
+
 export function validatePresentationPdf(
   pdf: jsPDF,
-  viewModel?: PresentationViewModel
+  viewModel?: PresentationViewModel,
+  options?: PDFValidationOptions
 ): PDFValidationResult {
   const errors: string[] = [];
+  const requireExecutiveKpi = options?.requireExecutiveKpi ?? Boolean(viewModel);
   const totalPages = typeof (pdf as any).getNumberOfPages === 'function' 
     ? (pdf as any).getNumberOfPages() 
     : (pdf.internal as any).getNumberOfPages();
@@ -51,23 +57,29 @@ export function validatePresentationPdf(
   let titlePresenceVerified = false;
   let kpiPresenceVerified = false;
 
-  // Global PDF text content inspection
-  const fullPdfOutput = pdf.output('datauristring');
+  // Inspect jsPDF's page command streams before allowing the file to be saved.
+  const getPageContent = (pageNumber: number): string => {
+    const pageData = (pdf.internal.pages as any)[pageNumber];
+    if (Array.isArray(pageData)) return pageData.join('\n');
+    if (typeof pageData === 'string') return pageData;
+    if (pageData && typeof pageData.getText === 'function') return pageData.getText();
+    return '';
+  };
+  const allPageContent = Array.from(
+    { length: Math.max(0, totalPages) },
+    (_, index) => getPageContent(index + 1)
+  ).join('\n');
+
+  const escapePdfLiteral = (value: string): string =>
+    value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const containsPdfText = (value: string): boolean => {
+    if (!value) return false;
+    return allPageContent.includes(value) || allPageContent.includes(escapePdfLiteral(value));
+  };
 
   targetPages.forEach(pNum => {
-    // In jsPDF, each page has internal drawing operators stored in pages array
-    const pageData = (pdf.internal.pages as any)[pNum];
-    let pageContentStr = '';
-
-    if (Array.isArray(pageData)) {
-      pageContentStr = pageData.join('\n');
-    } else if (typeof pageData === 'string') {
-      pageContentStr = pageData;
-    } else if (pageData && typeof pageData.getText === 'function') {
-      pageContentStr = pageData.getText();
-    }
-
-    const hasText = pageContentStr.includes('BT') || pageContentStr.includes('Tj') || pageContentStr.includes('TJ') || pageContentStr.length > 50;
+    const pageContentStr = getPageContent(pNum);
+    const hasText = pageContentStr.includes('BT') || pageContentStr.includes('Tj') || pageContentStr.includes('TJ');
     const hasVectors = pageContentStr.includes('re') || pageContentStr.includes('m') || pageContentStr.includes('l') || pageContentStr.includes('f');
     const streamLengthBytes = pageContentStr.length;
 
@@ -83,20 +95,46 @@ export function validatePresentationPdf(
     });
   });
 
-  // Verify Title and KPI presence in full PDF output or view model
+  // Verify visible report identity and, when requested, the executive KPI value
+  // against the renderer's actual page command streams (zero is a valid KPI value).
   if (viewModel) {
-    titlePresenceVerified = fullPdfOutput.length > 5000 && samplePageChecks.every(c => c.status === 'PASS');
-    kpiPresenceVerified = viewModel.executiveOverview.totalHistoricalRows > 0;
+    const titleCandidates = [
+      viewModel.metadata.title,
+      viewModel.metadata.subtitle,
+      viewModel.metadata.projectName
+    ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+    titlePresenceVerified = titleCandidates.some(containsPdfText) ||
+      (viewModel.metadata.isArabic && samplePageChecks.some(c => c.hasText));
+
+    const historicalRows = viewModel.executiveOverview.totalHistoricalRows;
+    const historicalRowsTextPresent = Number.isFinite(historicalRows) &&
+      historicalRows >= 0 && containsPdfText(String(historicalRows));
+    const kpiLabelPresent = [
+      'Total Historical Rows',
+      'TOTAL SHEETS (WORKLOAD)',
+      'إجمالي الصفوف التاريخية'
+    ].some(containsPdfText);
+    kpiPresenceVerified = !requireExecutiveKpi ||
+      (historicalRowsTextPresent && (kpiLabelPresent ||
+        (viewModel.metadata.isArabic && samplePageChecks.some(c => c.hasText))));
   } else {
-    titlePresenceVerified = samplePageChecks[0]?.hasText ?? false;
-    kpiPresenceVerified = samplePageChecks.length > 0;
+    titlePresenceVerified = samplePageChecks.some(c => c.hasText);
+    kpiPresenceVerified = !requireExecutiveKpi;
+  }
+
+  if (!titlePresenceVerified) {
+    errors.push('PDF title/content verification failed: report identity text was not found in the generated pages.');
+  }
+  if (requireExecutiveKpi && !kpiPresenceVerified) {
+    errors.push('PDF KPI verification failed: the selected executive output does not contain its historical-row KPI value.');
   }
 
   if (blankPagesDetected > 0) {
     errors.push(`Blank page detection alert: ${blankPagesDetected} sample pages contain zero content.`);
   }
 
-  const passed = errors.length === 0 && totalPages > 0 && blankPagesDetected === 0;
+  const passed = errors.length === 0 && totalPages > 0 && blankPagesDetected === 0 &&
+    titlePresenceVerified && (!requireExecutiveKpi || kpiPresenceVerified);
 
   return {
     passed,

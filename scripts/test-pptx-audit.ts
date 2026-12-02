@@ -1,5 +1,6 @@
 import { generatePptxReport } from '../src/analytics/exportEngine';
 import { renderPresentationPdf } from '../src/analytics/presentationPdfRenderer';
+import { validatePresentationPdf } from '../src/analytics/pdfValidationGate';
 import { calculateExecutiveDashboardData, compileStatsForBaseType } from '../src/analytics/exportHelpers';
 import { buildPresentationViewModel } from '../src/analytics/presentationViewModel';
 import { processNCRData, compileCanonicalNCRPresentationStats } from '../src/analytics/ncr/ncrEngine';
@@ -521,6 +522,12 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
     showProjectInfo: true
   });
   const productionPdfBuffer = productionPdf.output('arraybuffer');
+  const productionPdfValidation = validatePresentationPdf(productionPdf, vm, {
+    requireExecutiveKpi: true
+  });
+  if (!productionPdfValidation.passed) {
+    throw new Error(`Production PDF validation gate failed: ${productionPdfValidation.errors.join('; ')}`);
+  }
   if (
     productionPdfPages < 1 ||
     productionPdfBuffer.byteLength < 1000
