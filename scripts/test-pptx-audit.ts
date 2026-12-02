@@ -642,7 +642,10 @@ function verifySmartExportPdfGateWiring(): void {
 }
 
 async function verifyPptxExecutiveAppendixLimit(): Promise<void> {
-  const rows = generateTestDataset(45, 30);
+  // Both datasets exceed two appendix pages after SLA filtering:
+  // rejected rows have repeated delay values across 60 items and pending rows
+  // have due dates well before the report cut-off.
+  const rows = generateTestDataset(60, 60);
   const outputPath = path.resolve(
     process.cwd(),
     `StructuSight-Presentation-${new Date().toISOString().split('T')[0]}.pptx`
@@ -678,14 +681,15 @@ async function verifyPptxExecutiveAppendixLimit(): Promise<void> {
     if (!Array.isArray(fullSlides) || !Array.isArray(executiveSlides)) {
       throw new Error('PPTX slide collections were not exposed by the generated decks.');
     }
-    if (fullSlides.length <= executiveSlides.length || executiveSlides.length === 0) {
+    const slideReduction = fullSlides.length - executiveSlides.length;
+    if (slideReduction < 3 || executiveSlides.length === 0) {
       throw new Error(
-        `Executive appendix limit did not reduce the large fixture deck: full=${fullSlides.length}, executive=${executiveSlides.length}`
+        `Executive appendix limits did not reduce both multi-page appendices: full=${fullSlides.length}, executive=${executiveSlides.length}, reduction=${slideReduction} (expected at least 3).`
       );
     }
 
     console.log(
-      `✔ Verified PPTX detail profiles with a 45-rejected / 30-pending fixture: full dossier=${fullSlides.length} slides, executive brief=${executiveSlides.length} slides.`
+      `✔ Verified PPTX detail profiles with a 60-rejected / 60-pending fixture: full dossier=${fullSlides.length} slides, executive brief=${executiveSlides.length} slides, reduction=${slideReduction} slides.`
     );
   } finally {
     if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
