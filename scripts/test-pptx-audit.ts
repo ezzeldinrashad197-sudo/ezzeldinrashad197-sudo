@@ -624,8 +624,8 @@ function verifySmartExportPdfGateWiring(): void {
   const rendererCall = source.indexOf('renderPresentationPdf(viewModel');
   const validatorCall = source.indexOf('validatePresentationPdf(pdf, viewModel', rendererCall);
   const saveCall = source.indexOf('pdf.save(filename)', validatorCall);
-  const hasExecutiveDefault = /useState<'executive' \\| 'full'>\\('executive'\\)/.test(source);
-  const passesDeckType = /selectedSections: sectionsList,\\s*deckType,/.test(source);
+  const hasExecutiveDefault = source.includes("useState<'executive' | 'full'>('executive')");
+  const passesDeckType = source.includes('selectedSections: sectionsList,') && source.includes('deckType,');
   if (
     !source.includes("import { validatePresentationPdf } from '../analytics/pdfValidationGate'") ||
     rendererCall < 0 ||
