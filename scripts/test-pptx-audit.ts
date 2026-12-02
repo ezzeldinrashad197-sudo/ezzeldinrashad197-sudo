@@ -627,6 +627,12 @@ function verifySmartExportPdfGateWiring(): void {
   const hasExecutiveDefault = source.includes("useState<'executive' | 'full'>('executive')");
   const passesDeckType = source.includes('selectedSections: sectionsList,') && source.includes('deckType,');
   const respectsSelectedSectionsForIdentity = source.includes("requireReportIdentity: sectionsList.includes('cover') || sectionsList.includes('info')");
+  const enforcesStatusReconciliation = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/analytics/pdfValidationGate.ts'), 'utf8'
+  ).includes('Status reconciliation failed');
+  const pptxStatusGate = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/analytics/exportEngine.ts'), 'utf8'
+  ).includes("assertStatusReconciliation('Monthly', monthlyDashboard)");
   if (
     !source.includes("import { validatePresentationPdf } from '../analytics/pdfValidationGate'") ||
     rendererCall < 0 ||
@@ -634,7 +640,9 @@ function verifySmartExportPdfGateWiring(): void {
     saveCall <= validatorCall ||
     !hasExecutiveDefault ||
     !passesDeckType ||
-    !respectsSelectedSectionsForIdentity
+    !respectsSelectedSectionsForIdentity ||
+    !enforcesStatusReconciliation ||
+    !pptxStatusGate
   ) {
     throw new Error('SmartExportModal PDF validation/export profile wiring is incomplete.');
   }

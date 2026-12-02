@@ -103,6 +103,25 @@ export const generatePptxReport = async (
     const monthlyDashboard = calculateExecutiveDashboardData(monthlyGeneralWorkingData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
     const cumulativeDashboard = calculateExecutiveDashboardData(cumulativeGeneralWorkingData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
 
+    const assertStatusReconciliation = (scope: string, dashboard: any) => {
+        const stats = dashboard?.globalStats || {};
+        const uniqueItems = Number(stats.totalUniqueDrawings ?? stats.totalUniqueItems ?? 0);
+        const classifiedItems =
+            Number(stats.approved || 0) +
+            Number(stats.rejectedOpen || 0) +
+            Number(stats.rejectedClosed || 0) +
+            Number(stats.finalClosed || stats.currentFinalClosed || 0) +
+            Number(stats.pending || 0) +
+            Number(stats.unclassified || 0);
+        if (!Number.isFinite(uniqueItems) || uniqueItems !== classifiedItems) {
+            throw new Error(
+                `PPTX export blocked: ${scope} status reconciliation failed (unique=${uniqueItems}, classified=${classifiedItems}, delta=${uniqueItems - classifiedItems}).`
+            );
+        }
+    };
+    assertStatusReconciliation('Monthly', monthlyDashboard);
+    assertStatusReconciliation('Cumulative', cumulativeDashboard);
+
     const addTradeBreakdownSlides = (scopeDataset: SubmittalRow[], isMonthlyScope: boolean) => {
         const tradePopulation = isMonthlyScope ? monthlyGeneralWorkingData : cumulativeGeneralWorkingData;
         const rows = computeTradeBreakdown(tradePopulation, data, cutoffDate, projectInfo);

@@ -141,6 +141,20 @@ export function validatePresentationPdf(
     errors.push(`Blank page detection alert: ${blankPagesDetected} sample pages contain zero content.`);
   }
 
+  if (viewModel) {
+    const snapshots = [
+      viewModel.executiveOverview,
+      viewModel.monthlyExecutiveOverview,
+      viewModel.cumulativeExecutiveOverview
+    ].filter(Boolean);
+    const failedSnapshots = snapshots.filter(snapshot => snapshot.statusReconciled !== true);
+    if (failedSnapshots.length > 0) {
+      errors.push(
+        `Status reconciliation failed for ${failedSnapshots.length} report scope(s); unresolved difference must be corrected before PDF export.`
+      );
+    }
+  }
+
   const passed = errors.length === 0 && totalPages > 0 && blankPagesDetected === 0 &&
     titlePresenceVerified && (!requireExecutiveKpi || kpiPresenceVerified);
 
