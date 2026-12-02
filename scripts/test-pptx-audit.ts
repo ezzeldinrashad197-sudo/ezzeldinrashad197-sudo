@@ -626,13 +626,15 @@ function verifySmartExportPdfGateWiring(): void {
   const saveCall = source.indexOf('pdf.save(filename)', validatorCall);
   const hasExecutiveDefault = source.includes("useState<'executive' | 'full'>('executive')");
   const passesDeckType = source.includes('selectedSections: sectionsList,') && source.includes('deckType,');
+  const respectsSelectedSectionsForIdentity = source.includes("requireReportIdentity: sectionsList.includes('cover') || sectionsList.includes('info')");
   if (
     !source.includes("import { validatePresentationPdf } from '../analytics/pdfValidationGate'") ||
     rendererCall < 0 ||
     validatorCall <= rendererCall ||
     saveCall <= validatorCall ||
     !hasExecutiveDefault ||
-    !passesDeckType
+    !passesDeckType ||
+    !respectsSelectedSectionsForIdentity
   ) {
     throw new Error('SmartExportModal PDF validation/export profile wiring is incomplete.');
   }

@@ -278,6 +278,7 @@ export default function SmartExportModal({
                     });
 
                     const validation = validatePresentationPdf(pdf, viewModel, {
+                        requireReportIdentity: sectionsList.includes('cover') || sectionsList.includes('info'),
                         requireExecutiveKpi: sectionsList.includes('cover') || sectionsList.includes('metrics')
                     });
                     if (!validation.passed) {

@@ -373,6 +373,9 @@ export function useExport({ data, activeTab, filterMonthly, filterCumulative, ac
             });
 
             const validation = validatePresentationPdf(pdf, viewModel, {
+                requireReportIdentity: !Array.isArray(options?.selectedSections) ||
+                    options.selectedSections.includes('cover') ||
+                    options.selectedSections.includes('info'),
                 requireExecutiveKpi: !Array.isArray(options?.selectedSections) ||
                     options.selectedSections.includes('cover') ||
                     options.selectedSections.includes('metrics')

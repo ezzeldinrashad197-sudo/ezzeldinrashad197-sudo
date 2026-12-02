@@ -28,6 +28,7 @@ export interface PDFValidationResult {
  */
 export interface PDFValidationOptions {
   requireExecutiveKpi?: boolean;
+  requireReportIdentity?: boolean;
 }
 
 export function validatePresentationPdf(
@@ -37,6 +38,7 @@ export function validatePresentationPdf(
 ): PDFValidationResult {
   const errors: string[] = [];
   const requireExecutiveKpi = options?.requireExecutiveKpi ?? Boolean(viewModel);
+  const requireReportIdentity = options?.requireReportIdentity ?? Boolean(viewModel);
   const totalPages = typeof (pdf as any).getNumberOfPages === 'function' 
     ? (pdf as any).getNumberOfPages() 
     : (pdf.internal as any).getNumberOfPages();
@@ -103,8 +105,12 @@ export function validatePresentationPdf(
       viewModel.metadata.subtitle,
       viewModel.metadata.projectName
     ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
-    titlePresenceVerified = titleCandidates.some(containsPdfText) ||
-      (viewModel.metadata.isArabic && samplePageChecks.some(c => c.hasText));
+    const renderedSampleContentVerified = samplePageChecks.length > 0 &&
+      samplePageChecks.every(c => c.hasText);
+    titlePresenceVerified = requireReportIdentity
+      ? (titleCandidates.some(containsPdfText) ||
+        (viewModel.metadata.isArabic && renderedSampleContentVerified))
+      : renderedSampleContentVerified;
 
     const historicalRows = viewModel.executiveOverview.totalHistoricalRows;
     const historicalRowsTextPresent = Number.isFinite(historicalRows) &&
@@ -123,7 +129,9 @@ export function validatePresentationPdf(
   }
 
   if (!titlePresenceVerified) {
-    errors.push('PDF title/content verification failed: report identity text was not found in the generated pages.');
+    errors.push(requireReportIdentity
+      ? 'PDF title verification failed: report identity text was not found in the generated pages.'
+      : 'PDF content verification failed: one or more sampled pages contain no rendered text.');
   }
   if (requireExecutiveKpi && !kpiPresenceVerified) {
     errors.push('PDF KPI verification failed: the selected executive output does not contain its historical-row KPI value.');
