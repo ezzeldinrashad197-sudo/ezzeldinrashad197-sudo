@@ -641,11 +641,63 @@ function verifySmartExportPdfGateWiring(): void {
   console.log('✔ SmartExportModal routes generated PDFs through the validation gate before download and defaults to executive detail.');
 }
 
+async function verifyPptxExecutiveAppendixLimit(): Promise<void> {
+  const rows = generateTestDataset(45, 30);
+  const outputPath = path.resolve(
+    process.cwd(),
+    `StructuSight-Presentation-${new Date().toISOString().split('T')[0]}.pptx`
+  );
+  const commonOptions = {
+    selectedSections: ['rejected', 'pending'],
+    rejectedPageSize: 14,
+    pendingPageSize: 14,
+    monthlyStart: '2026-06-01',
+    monthlyEnd: '2026-12-02',
+    cutoffDate: '2026-12-02'
+  };
+
+  try {
+    const fullDeck = await generatePptxReport(
+      rows,
+      null,
+      'presentation',
+      undefined,
+      { ...commonOptions, deckType: 'full' }
+    );
+    const fullSlides = (fullDeck as any)._slides || (fullDeck as any).slides || [];
+
+    const executiveDeck = await generatePptxReport(
+      rows,
+      null,
+      'presentation',
+      undefined,
+      { ...commonOptions, deckType: 'executive' }
+    );
+    const executiveSlides = (executiveDeck as any)._slides || (executiveDeck as any).slides || [];
+
+    if (!Array.isArray(fullSlides) || !Array.isArray(executiveSlides)) {
+      throw new Error('PPTX slide collections were not exposed by the generated decks.');
+    }
+    if (fullSlides.length <= executiveSlides.length || executiveSlides.length === 0) {
+      throw new Error(
+        `Executive appendix limit did not reduce the large fixture deck: full=${fullSlides.length}, executive=${executiveSlides.length}`
+      );
+    }
+
+    console.log(
+      `✔ Verified PPTX detail profiles with a 45-rejected / 30-pending fixture: full dossier=${fullSlides.length} slides, executive brief=${executiveSlides.length} slides.`
+    );
+  } finally {
+    if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+  }
+}
+
 // Automatically execute audit suite when run directly via tsx
 async function main() {
   verifySmartExportPdfGateWiring();
   runExecutiveNarrativeIntegrityAudit();
   await runActualNcrPptxAndPdfArtifactAudit();
+  await verifyPptxExecutiveAppendixLimit();
 }
 main().catch(err => {
   console.error(err);
