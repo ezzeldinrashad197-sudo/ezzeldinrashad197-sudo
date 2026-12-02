@@ -82,6 +82,7 @@ interface ReportTableProps {
   title: string;
   projectInfo: ProjectSettings | null;
   rawDataset?: SubmittalRow[];
+  cutoffDate?: string;
   precomputedGlobalStats?: KPIStats & { totalUniqueDrawings: number };
 }
 
@@ -106,7 +107,7 @@ function useStableRowArray(rows: SubmittalRow[]): SubmittalRow[] {
   return ref.current;
 }
 
-export default function ReportTable({ data, filterFn, title, projectInfo, rawDataset, precomputedGlobalStats }: ReportTableProps) {
+export default function ReportTable({ data, filterFn, title, projectInfo, rawDataset, cutoffDate, precomputedGlobalStats }: ReportTableProps) {
   const { language, t, isRtl } = useLanguage();
   const isMonthly = title.toLowerCase().includes('monthly');
 
@@ -138,6 +139,16 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
     return base.filter(r => !r.submissionDate || r.submissionDate <= maxDateStr);
   }, [rawDataset, stableRawDataset, stableData, isMonthly, filteredData]);
   const contextDataset = useStableRowArray(rawContextDataset);
+  const managementCutoffDate = useMemo(() => {
+    if (!isMonthly) return cutoffDate;
+    let maxDateStr = '';
+    for (const row of filteredData) {
+      if (row.submissionDate && (!maxDateStr || row.submissionDate > maxDateStr)) {
+        maxDateStr = row.submissionDate;
+      }
+    }
+    return maxDateStr || cutoffDate;
+  }, [isMonthly, filteredData, cutoffDate]);
 
   // Pre-index contextDataset by physical document identity key once in O(N)
   // so group-level calculateStats calls only process rows belonging to targetDocumentKeys
@@ -223,8 +234,8 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
      }[] = [];
      rowsByDocTypeLabel.forEach((matchingRows, typeLabel) => {
          const scopedContext = getScopedContextForRows(matchingRows);
-         const stats = calculateStats(matchingRows, scopedContext, undefined, projectInfo);
-         const submittalStats = resolveUniqueSubmittalStats(matchingRows, scopedContext);
+         const stats = calculateStats(matchingRows, scopedContext, managementCutoffDate, projectInfo);
+         const submittalStats = resolveUniqueSubmittalStats(matchingRows, scopedContext, managementCutoffDate);
          let criticalCount = 0;
          for (let i = 0; i < matchingRows.length; i++) {
            const d = matchingRows[i];
@@ -632,9 +643,10 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
       nonNcrFilteredData,
       contextDataset,
       selectedManagementRegister,
-      managementGroupingMode
+      managementGroupingMode,
+      managementCutoffDate
     );
-  }, [nonNcrFilteredData, contextDataset, selectedManagementRegister, managementGroupingMode]);
+  }, [nonNcrFilteredData, contextDataset, selectedManagementRegister, managementGroupingMode, managementCutoffDate]);
 
   const sourcePopulationAudit = useMemo(() => {
     return auditOfficialSourcePopulation(filteredData, contextDataset);
@@ -643,9 +655,9 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
   const perRegisterManagementReports = useMemo(() => {
     if (!showAllRegisterTables) return [];
     return officialManagementReport.availableRegisters.map(reg =>
-      buildManagementReportOutput(nonNcrFilteredData, contextDataset, reg, 'register')
+      buildManagementReportOutput(nonNcrFilteredData, contextDataset, reg, 'register', managementCutoffDate)
     );
-  }, [showAllRegisterTables, officialManagementReport.availableRegisters, nonNcrFilteredData, contextDataset]);
+  }, [showAllRegisterTables, officialManagementReport.availableRegisters, nonNcrFilteredData, contextDataset, managementCutoffDate]);
 
   const openReconciliationCell = useCallback((
     row: ManagementDisciplineRow,
@@ -1568,7 +1580,8 @@ export default function ReportTable({ data, filterFn, title, projectInfo, rawDat
                    exportOfficialManagementReportXlsx(nonNcrFilteredData, contextDataset, {
                      isMonthly,
                      registerFilter: selectedManagementRegister,
-                     projectInfo
+                     projectInfo,
+                     cutoffDate: managementCutoffDate
                    })
                  }
                  className="px-3 py-1.5 rounded-lg bg-[#203864] hover:bg-[#16294b] text-white text-xs font-bold border border-slate-800 flex items-center gap-1.5 cursor-pointer transition-colors"

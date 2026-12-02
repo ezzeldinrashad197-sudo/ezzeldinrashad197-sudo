@@ -18,7 +18,8 @@ export function useUpload(
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
+    const input = e.currentTarget;
+    const files = input.files;
     if (!files || files.length === 0) return;
 
     setIsLoading(true);
@@ -55,9 +56,15 @@ export function useUpload(
     } catch (err: any) {
        setParseMessage(t('upload_error'));
        setIsError(true);
-       await logAuditContext("UPLOAD_ERROR", "log_file", { error: err.message });
+       try {
+         await logAuditContext("UPLOAD_ERROR", "log_file", { error: err instanceof Error ? err.message : String(err) });
+       } catch {
+         // Audit logging must not leave the upload UI stuck in a loading state.
+       }
+    } finally {
+       setIsLoading(false);
+       input.value = '';
     }
-    setIsLoading(false);
   };
 
   return {

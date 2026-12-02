@@ -55,6 +55,8 @@ export const generatePptxReport = async (
         logoUrl?: string;
         deckType?: 'executive' | 'dossier' | 'full';
         executiveOnly?: boolean;
+        matchesFilters?: (row: SubmittalRow) => boolean;
+        isExcludedFromGeneralStats?: (row: SubmittalRow) => boolean;
     }
 ) => {
     const PptxGenCtor: any = typeof (pptxgen as any) === "function" ? pptxgen : (pptxgen as any).default;
@@ -68,23 +70,61 @@ export const generatePptxReport = async (
     // Define native slide master layout for branding and metadata consistency
     defineStructusightSlideMaster(pres, projectInfo, options);
 
-    let cumulativeWorkingData = data;
-    let monthlyWorkingData = data;
+    // Apply user-selected filters to the report population, but retain the
+    // complete source dataset as revision context for historical calculations.
+    const visibleReportData = options?.matchesFilters
+        ? data.filter(options.matchesFilters)
+        : data;
+    const generalReportData = (mode === 'monthly' || mode === 'cumulative' || mode === 'presentation') && options?.isExcludedFromGeneralStats
+        ? visibleReportData.filter(row => !options.isExcludedFromGeneralStats!(row))
+        : visibleReportData;
+    // Keep excluded-from-general-KPI records available to their dedicated register
+    // detail slides; use a separate population for executive aggregate metrics.
+    let cumulativeWorkingData = visibleReportData;
+    let monthlyWorkingData = visibleReportData;
+    let cumulativeGeneralWorkingData = generalReportData;
+    let monthlyGeneralWorkingData = generalReportData;
     
     if (filters) {
-        if (filters.filterCumulative) cumulativeWorkingData = data.filter(filters.filterCumulative);
-        if (filters.filterMonthly) monthlyWorkingData = data.filter(filters.filterMonthly);
+        if (filters.filterCumulative) {
+            cumulativeWorkingData = visibleReportData.filter(filters.filterCumulative);
+            cumulativeGeneralWorkingData = generalReportData.filter(filters.filterCumulative);
+        }
+        if (filters.filterMonthly) {
+            monthlyWorkingData = visibleReportData.filter(filters.filterMonthly);
+            monthlyGeneralWorkingData = generalReportData.filter(filters.filterMonthly);
+        }
     }
 
     const isArabic = !!options?.arabicEnabled;
     const cutoffDate = options?.monthlyEnd || options?.endDate || options?.cutoffDate;
 
     // Compile Executive Dashboard Data for Monthly and Cumulative scopes
-    const monthlyDashboard = calculateExecutiveDashboardData(monthlyWorkingData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
-    const cumulativeDashboard = calculateExecutiveDashboardData(cumulativeWorkingData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+    const monthlyDashboard = calculateExecutiveDashboardData(monthlyGeneralWorkingData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+    const cumulativeDashboard = calculateExecutiveDashboardData(cumulativeGeneralWorkingData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+
+    const assertStatusReconciliation = (scope: string, dashboard: any) => {
+        const stats = dashboard?.globalStats || {};
+        const uniqueItems = Number(stats.totalUniqueDrawings ?? stats.totalUniqueItems ?? 0);
+        const classifiedItems =
+            Number(stats.approved || 0) +
+            Number(stats.rejectedOpen || 0) +
+            Number(stats.rejectedClosed || 0) +
+            Number(stats.finalClosed || stats.currentFinalClosed || 0) +
+            Number(stats.pending || 0) +
+            Number(stats.unclassified || 0);
+        if (!Number.isFinite(uniqueItems) || uniqueItems !== classifiedItems) {
+            throw new Error(
+                `PPTX export blocked: ${scope} status reconciliation failed (unique=${uniqueItems}, classified=${classifiedItems}, delta=${uniqueItems - classifiedItems}).`
+            );
+        }
+    };
+    assertStatusReconciliation('Monthly', monthlyDashboard);
+    assertStatusReconciliation('Cumulative', cumulativeDashboard);
 
     const addTradeBreakdownSlides = (scopeDataset: SubmittalRow[], isMonthlyScope: boolean) => {
-        const rows = computeTradeBreakdown(scopeDataset, data, cutoffDate, projectInfo);
+        const tradePopulation = isMonthlyScope ? monthlyGeneralWorkingData : cumulativeGeneralWorkingData;
+        const rows = computeTradeBreakdown(tradePopulation, data, cutoffDate, projectInfo);
         if (rows.length === 0) return;
         const hasUnclassified = rows.some(r => (r.unclassified || 0) > 0);
         const pageSize = 12;
@@ -200,7 +240,7 @@ export const generatePptxReport = async (
 
     // Prepare Base Types
     const orderedPredefinedBaseTypes = ['ABD', 'SDW', 'SHD', 'MAR', 'QS', 'DOC', 'RFI', 'LTR', 'WIR', 'MIR', 'NCR', 'SOR'];
-    const baseTypes = Array.from(new Set(data.map(d => {
+    const baseTypes = Array.from(new Set(visibleReportData.map(d => {
         if (d.workflowFamily && d.workflowFamily !== 'UNKNOWN') {
             const wf = d.workflowFamily.toUpperCase();
             return wf === 'LETTER' ? 'LTR' : wf;

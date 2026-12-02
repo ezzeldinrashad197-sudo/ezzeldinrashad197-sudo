@@ -480,7 +480,8 @@ export function processUniqueSubmittalEngine(
  */
 export function resolveUniqueSubmittalStats(
   periodRows: SubmittalRow[],
-  fullDataset?: SubmittalRow[]
+  fullDataset?: SubmittalRow[],
+  asOfDate?: Date | string
 ): {
   totalSubmittals: number;
   rev00: number;
@@ -545,7 +546,7 @@ export function resolveUniqueSubmittalStats(
 
   const baseForRevisions =
     fullDataset && fullDataset.length > 0 ? fullDataset : validRows;
-  const subMap = processUniqueSubmittalEngine(baseForRevisions);
+  const subMap = processUniqueSubmittalEngine(baseForRevisions, asOfDate);
 
   let uniqueApproved = 0;
   let uniqueRejected = 0;
@@ -882,7 +883,8 @@ export function buildManagementReportOutput(
   periodRows: SubmittalRow[],
   fullDataset?: SubmittalRow[],
   registerFilter: string = 'ALL',
-  groupingMode?: ManagementGroupingMode
+  groupingMode?: ManagementGroupingMode,
+  asOfDate?: Date | string
 ): ManagementReportOutput {
   const compoundRegisterSet = new Set<string>();
   const parentRegisterSet = new Set<string>();
@@ -944,7 +946,7 @@ export function buildManagementReportOutput(
 
   const baseForRevisions =
     fullDataset && fullDataset.length > 0 ? fullDataset : filteredRows;
-  const submittalMap = processUniqueSubmittalEngine(baseForRevisions);
+  const submittalMap = processUniqueSubmittalEngine(baseForRevisions, asOfDate);
 
   // Discover all active buckets in filteredRows without dropping any official register or discipline
   const activeBucketSet = new Set<string>();
@@ -1652,6 +1654,7 @@ export function exportOfficialManagementReportXlsx(
     isMonthly?: boolean;
     registerFilter?: string;
     projectInfo?: ProjectSettings | null;
+    cutoffDate?: Date | string;
     skipDownload?: boolean;
   }
 ): {
@@ -1661,8 +1664,8 @@ export function exportOfficialManagementReportXlsx(
   populationAudit: SourcePopulationAuditReport;
 } {
   const registerFilter = options?.registerFilter || 'ALL';
-  const registerReport = buildManagementReportOutput(periodRows, fullDataset, registerFilter, 'register');
-  const disciplineReport = buildManagementReportOutput(periodRows, fullDataset, registerFilter, 'discipline');
+  const registerReport = buildManagementReportOutput(periodRows, fullDataset, registerFilter, 'register', options?.cutoffDate);
+  const disciplineReport = buildManagementReportOutput(periodRows, fullDataset, registerFilter, 'discipline', options?.cutoffDate);
   const populationAudit = auditOfficialSourcePopulation(periodRows, fullDataset);
 
   const wb = XLSX.utils.book_new();

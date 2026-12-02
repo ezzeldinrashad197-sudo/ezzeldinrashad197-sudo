@@ -6,6 +6,7 @@ import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import NodeCache from "node-cache";
+import { applyMetricsFilters } from "./src/utils/metricsFilters";
 
 // Initialize cache
 const cache = new NodeCache({ stdTTL: 600 }); // 10 minutes cache
@@ -265,23 +266,12 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   }
 
     // API Routes
-  app.get(["/healthz", "/api/health", "/_ah/health"], (req, res) => {
-    res.json({ 
-      status: "ok", 
+  app.get(["/healthz", "/api/health", "/_ah/health"], (_req, res) => {
+    res.json({
+      status: "ok",
       time: new Date().toISOString(),
-      governedLimit: "50MB (Batch Datasets) | Standard API: 1MB",
-      activeQueueCount: activeJobs.size
+      governedLimit: "50MB (Batch Datasets) | Standard API: 1MB"
     });
-  });
-
-  app.get("/api/verification-report", (_req, res) => {
-    const reportPath = path.resolve(process.cwd(), "src/docs/STRUCTUSIGHT_ENGINEERING_VERIFICATION_AND_GATE_STATUS_REPORT_2026-10-14.md");
-    if (fs.existsSync(reportPath)) {
-      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-      res.sendFile(reportPath);
-    } else {
-      res.status(404).send("Report not found");
-    }
   });
 
   // --- TOKEN VERIFICATION & RBAC MIDDLEWARE HELPERS ---
@@ -386,6 +376,17 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
       }
     };
   };
+
+  // Internal verification report is registered only after the auth middleware is initialized.
+  app.get("/api/verification-report", verifyAuthAndRole(["admin", "executive"]), (_req, res) => {
+    const reportPath = path.resolve(process.cwd(), "src/docs/STRUCTUSIGHT_ENGINEERING_VERIFICATION_AND_GATE_STATUS_REPORT_2026-10-14.md");
+    if (fs.existsSync(reportPath)) {
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.sendFile(reportPath);
+    } else {
+      res.status(404).send("Report not found");
+    }
+  });
 
   // --- TRUSTED SERVER-SIDE IDENTITY LINKING ENDPOINT ---
   app.post("/api/link-identity", linkIdentityLimiter, async (req, res) => {
@@ -576,6 +577,8 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   // --- OBSERVABILITY METRICS & TELEMETRY ACCESS ENDPOINTS (Issue #10) ---
   app.get("/api/metrics", verifyAuthAndRole(["admin", "executive", "pd", "dc"]), (req, res) => {
     const memory = process.memoryUsage();
+    // Operational telemetry is aggregate-only. Security event details remain server-side
+    // until a separately authorized, tenant-scoped audit-log API is implemented.
     res.json({
       uptime: Math.round((Date.now() - systemMetrics.startTime) / 1000),
       metrics: {
@@ -586,8 +589,7 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
           heapTotal: Math.round(memory.heapTotal / 1024 / 1024) + 'MB',
           rss: Math.round(memory.rss / 1024 / 1024) + 'MB',
         }
-      },
-      auditLogs: securityLogs.slice(0, 50)
+      }
     });
   });
 
@@ -597,50 +599,7 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
       const { filters, dataset } = req.body || {};
       const rawData = Array.isArray(dataset) ? dataset : [];
       
-      const filterOpt = (val: string | undefined, filterVal: string) => {
-        if (!filterVal || filterVal === 'All') return true;
-        if (!val) return false;
-        const rv = String(val).trim().toUpperCase();
-        const fv = String(filterVal).trim().toUpperCase();
-        return rv === fv;
-      };
-
-      const filtered = rawData.filter((row: any) => {
-        if (filters?.documentType && filters.documentType !== 'All') {
-          const target = filters.documentType.toUpperCase().trim();
-          const wf = (row.workflowFamily || '').toUpperCase().trim();
-          let dt = (row.documentType || row.logType || "GENERAL").toUpperCase().trim();
-          const docNo = (row.docNo || '').toUpperCase().trim();
-          const prefix = dt.split('-')[0].trim();
-
-          const isRowABD = wf === 'ABD' || dt.startsWith('ABD') || dt.includes('AS-BUILT') || dt.includes('AS BUILT') || docNo.startsWith('ABD-');
-
-          if (target === 'ABD') {
-            if (!isRowABD) return false;
-          } else if (target === 'SDW' || target === 'SHD') {
-            if (isRowABD) return false;
-            const matchesWf = wf === 'SDW' || wf === 'SHD';
-            const matchesPrefix = prefix === 'SDW' || prefix === 'SHD' || docNo.startsWith('SDW-') || docNo.startsWith('SHD-');
-            const matchesDt = dt.includes('SDW') || dt.includes('SHD') || dt.includes('SHOP');
-            if (!matchesWf && !matchesPrefix && !matchesDt) return false;
-          } else {
-            const matchesWf = wf === target || (target === "LTR" && wf === "LETTER");
-            const matchesPrefix = prefix === target || docNo.startsWith(`${target}-`);
-            const matchesDt = dt.startsWith(target) || dt.includes(target);
-            const matchesKeywords = (target === 'LTR' && (dt.includes('CORRES') || dt.includes('LETTER')));
-
-            if (!matchesWf && !matchesPrefix && !matchesDt && !matchesKeywords) return false;
-          }
-        }
-        if (filters?.discipline && !filterOpt(row.discipline, filters.discipline)) return false;
-        if (filters?.contractor && !filterOpt(row.contractor, filters.contractor)) return false;
-        if (filters?.consultant && !filterOpt(row.consultant, filters.consultant)) return false;
-        if (filters?.logType && !filterOpt(row.logType, filters.logType)) return false;
-        if (filters?.status && !filterOpt(row.status, filters.status)) return false;
-        if (filters?.area && !filterOpt(row.area, filters.area)) return false;
-        if (filters?.tradeSystem && !filterOpt(row.tradeSystem, filters.tradeSystem)) return false;
-        return true;
-      });
+      const filtered = applyMetricsFilters(rawData, filters);
 
       // Delegate calculation directly to SSOT Canonical Foundation Engine
       const { buildCanonicalDataset, evaluatePerformanceLayer } = await import("./src/analytics/calculationFoundation");
@@ -701,9 +660,15 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   });
 
   app.get("/api/jobs", verifyAuthAndRole(["admin", "executive", "pd", "dc"]), (req, res) => {
+    const ownerUid = (req as any).user?.uid;
+    if (!ownerUid) {
+      return res.status(401).json({ error: "Authenticated user context is required." });
+    }
+
+    // Interim user-level isolation only; this is not a substitute for tenant/project authorization.
     res.json({
-      activeJobs: Array.from(activeJobs.values()),
-      history: completedJobsHistory
+      activeJobs: Array.from(activeJobs.values()).filter((job: any) => job.ownerUid === ownerUid),
+      history: completedJobsHistory.filter((job: any) => job.ownerUid === ownerUid)
     });
   });
 
@@ -751,6 +716,11 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
           name: "Dynamic Domain Sandbox Bounds", 
           passed: allowedOrigins.length > 0, 
           criteria: "Origin validation controls restrict cross-origin requests to verified deployment environments." 
+        },
+        {
+          name: "Multi-Tenant Data Isolation Enforcement",
+          passed: false,
+          criteria: "NOT VERIFIED: tenant authorization is not yet wired into the production Express routes and the active Firestore rules. Prototype policy and separate emulator rules do not establish production enforcement."
         }
       ];
 
@@ -760,10 +730,10 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
 
       res.json({
         timestamp: new Date().toISOString(),
-        testSuite: "StructuSight Enterprise Security-Self-Test Suite v2.1",
+        testSuite: "StructuSight Enterprise Security-Self-Test Suite v2.2",
         overallPassed: allPassed,
         summary: allPassed 
-          ? "All 6 runtime security assertions verified. System is in COMPLIANT state."
+          ? "All runtime security assertions verified. System is in COMPLIANT state."
           : `${results.length - passedCount} security assertions failed.`,
         results
       });
@@ -789,6 +759,10 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
   });
 
   app.post("/api/insights", aiLimiter, verifyAuthAndRole(), async (req, res, next) => {
+    const ownerUid = (req as any).user?.uid;
+    if (!ownerUid) {
+      return res.status(401).json({ error: "Authenticated user context is required." });
+    }
     // Fine-grained per-IP rate limiting
     const clientIp = req.ip || "unmapped-gateway-client";
     const timestampNow = Date.now();
@@ -815,7 +789,12 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
     }
     clientRecord.timestamps.push(timestampNow);
     next();
-  }, verifyAuthAndRole(), async (req, res) => {
+  }, async (req, res) => {
+    // Express invokes this as a separate handler; derive the owner again from verified auth context.
+    const ownerUid = (req as any).user?.uid;
+    if (!ownerUid) {
+      return res.status(401).json({ error: "Authenticated user context is required." });
+    }
     const jobId = 'JOB-' + Math.random().toString(36).substring(2, 10).toUpperCase();
     const { stats, totalRecords, projectName, healthScore, consultantAnalytics, contractorAnalytics, disciplineAnalytics, overdueAnalytics, reworkAnalytics, rootCauseAnalytics, forecastAnalytics, auditAnalytics } = req.body;
     
@@ -894,7 +873,8 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
       };
 
       const crypto = await import('crypto');
-      const cacheKey = `insights_${projectName}_${crypto.createHash('md5').update(payloadString).digest('hex')}`;
+      // Interim per-user cache isolation; authoritative tenant/project binding remains a release blocker.
+      const cacheKey = `insights_${ownerUid}_${projectName}_${crypto.createHash('md5').update(payloadString).digest('hex')}`;
       const cachedInsights = cache.get(cacheKey);
       if (cachedInsights) {
         systemMetrics.cacheHits++;
@@ -908,6 +888,7 @@ export async function createApp(opts?: { skipVite?: boolean; strictArtifacts?: b
       // Track active queue jobs (Issue #7)
       const jobRecord = {
         id: jobId,
+        ownerUid,
         type: 'ai_insights',
         projectName,
         status: 'running',

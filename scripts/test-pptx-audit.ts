@@ -1,4 +1,6 @@
 import { generatePptxReport } from '../src/analytics/exportEngine';
+import { renderPresentationPdf } from '../src/analytics/presentationPdfRenderer';
+import { validatePresentationPdf } from '../src/analytics/pdfValidationGate';
 import { calculateExecutiveDashboardData, compileStatsForBaseType } from '../src/analytics/exportHelpers';
 import { buildPresentationViewModel } from '../src/analytics/presentationViewModel';
 import { processNCRData, compileCanonicalNCRPresentationStats } from '../src/analytics/ncr/ncrEngine';
@@ -307,6 +309,32 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
   const excelBuf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   const parsedRows = parseExcelBuffer(excelBuf, '16- NCR_STR_Master_Log.xlsx');
 
+  // Add one ordinary approved DOC submittal alongside the NCR workbook rows.
+  // NCR-only fixtures legitimately produce zero general executive KPIs because
+  // NCR is rendered in its dedicated register; this mixed fixture verifies the
+  // executive cover is populated from an ordinary document-control workflow.
+  parsedRows.push({
+    id: 'PDF-VERIFY-DOC-001',
+    logType: 'Submittals',
+    docNo: 'DOC-ARCH-PDF-001',
+    rev: '00',
+    status: 'A',
+    discipline: 'ARCH',
+    trade: 'ARCH',
+    documentType: 'DOC',
+    workflowStage: 'Approved',
+    submissionDate: '2026-06-15',
+    dueDate: '2026-06-29',
+    responseDate: '2026-06-20',
+    isLatestRev: true,
+    isRev0: true,
+    overdue: false,
+    sheetNo: '1',
+    contractor: 'Main Contractor',
+    consultant: 'Lead Consultant',
+    remarks: ''
+  } as SubmittalRow);
+
   const monthlyStart = '2026-06-01';
   const cutoffDate = '2026-06-30';
 
@@ -345,6 +373,15 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
     monthlyEnd: cutoffDate,
     cutoffDate
   });
+
+  if (vm.executiveOverview.totalHistoricalRows < 1 || vm.executiveOverview.approved < 1) {
+    throw new Error(
+      `Production PDF executive cover was not populated from the mixed DOC/NCR fixture: rows=${vm.executiveOverview.totalHistoricalRows}, approved=${vm.executiveOverview.approved}`
+    );
+  }
+  console.log(
+    `✔ Verified production PDF executive cover has non-zero live fixture metrics: rows=${vm.executiveOverview.totalHistoricalRows}, approved=${vm.executiveOverview.approved}`
+  );
 
   const ncrVm = vm.registers.find(r => r.baseType === 'NCR');
   if (!ncrVm) {
@@ -476,6 +513,36 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
   }
 
   console.log("✔ Verified PPTX Export NCR Tables (This Period & Cumulative): 8 non-truncated headers, exact column alignment, and 100% parity with Engine/Dashboard/ViewModel");
+
+  // Exercise the same native vector PDF renderer used by the application's PDF export hook.
+  // The earlier lightweight jsPDF table below remains as a focused NCR text/table diagnostic.
+  const { pdf: productionPdf, totalPages: productionPdfPages } = await renderPresentationPdf(vm, {
+    pageSize: '16x9',
+    orientation: 'landscape',
+    showProjectInfo: true
+  });
+  const productionPdfBuffer = productionPdf.output('arraybuffer');
+  const productionPdfValidation = validatePresentationPdf(productionPdf, vm, {
+    requireExecutiveKpi: true
+  });
+  if (!productionPdfValidation.passed) {
+    throw new Error(`Production PDF validation gate failed: ${productionPdfValidation.errors.join('; ')}`);
+  }
+  if (
+    productionPdfPages < 1 ||
+    productionPdfBuffer.byteLength < 1000
+  ) {
+    throw new Error(`Production PDF renderer returned an invalid artifact: pages=${productionPdfPages}, bytes=${productionPdfBuffer.byteLength}`);
+  }
+  const productionPdfDir = path.resolve(process.cwd(), 'evidence', 'certification');
+  if (!fs.existsSync(productionPdfDir)) fs.mkdirSync(productionPdfDir, { recursive: true });
+  const productionPdfPath = path.resolve(productionPdfDir, 'StructuSight-Production-Renderer-Verification.pdf');
+  fs.writeFileSync(productionPdfPath, Buffer.from(productionPdfBuffer));
+  const productionPdfHeader = fs.readFileSync(productionPdfPath, 'latin1').slice(0, 5);
+  if (productionPdfHeader !== '%PDF-') {
+    throw new Error('Production PDF renderer artifact is missing the PDF signature');
+  }
+  console.log(`✔ Generated actual application PDF renderer artifact: ${path.basename(productionPdfPath)} (${productionPdfPages} pages, ${productionPdfBuffer.byteLength} bytes)`);
   console.log("  PPTX Monthly TOTAL Row   :", JSON.stringify(ncrMonthlySlideTable[ncrMonthlySlideTable.length - 1]));
   console.log("  PPTX Cumulative TOTAL Row:", JSON.stringify(ncrCumulativeSlideTable[ncrCumulativeSlideTable.length - 1]));
 
@@ -551,10 +618,191 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
   console.log(`✔ Archived verified PPTX & PDF artifacts in evidence/certification/: ${path.basename(certPptxPath)}, ${path.basename(pdfPath)}`);
 }
 
+function verifySmartExportPdfGateWiring(): void {
+  const modalPath = path.resolve(process.cwd(), 'src/components/SmartExportModal.tsx');
+  const source = fs.readFileSync(modalPath, 'utf8');
+  const rendererCall = source.indexOf('renderPresentationPdf(viewModel');
+  const validatorCall = source.indexOf('validatePresentationPdf(pdf, viewModel', rendererCall);
+  const saveCall = source.indexOf('pdf.save(filename)', validatorCall);
+  const hasExecutiveDefault = source.includes("useState<'executive' | 'full'>('executive')");
+  const passesDeckType = source.includes('selectedSections: sectionsList,') && source.includes('deckType,');
+  const respectsSelectedSectionsForIdentity = source.includes("requireReportIdentity: sectionsList.includes('cover') || sectionsList.includes('info')");
+  const enforcesStatusReconciliation = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/analytics/pdfValidationGate.ts'), 'utf8'
+  ).includes('Status reconciliation failed');
+  const pptxStatusGate = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/analytics/exportEngine.ts'), 'utf8'
+  ).includes("assertStatusReconciliation('Monthly', monthlyDashboard)");
+  if (
+    !source.includes("import { validatePresentationPdf } from '../analytics/pdfValidationGate'") ||
+    rendererCall < 0 ||
+    validatorCall <= rendererCall ||
+    saveCall <= validatorCall ||
+    !hasExecutiveDefault ||
+    !passesDeckType ||
+    !respectsSelectedSectionsForIdentity ||
+    !enforcesStatusReconciliation ||
+    !pptxStatusGate
+  ) {
+    throw new Error('SmartExportModal PDF validation/export profile wiring is incomplete.');
+  }
+  console.log('✔ SmartExportModal routes generated PDFs through the validation gate before download and defaults to executive detail.');
+}
+
+async function verifyPptxExecutiveAppendixLimit(): Promise<void> {
+  // Both datasets exceed two appendix pages after SLA filtering:
+  // rejected rows have repeated delay values across 60 items and pending rows
+  // have due dates well before the report cut-off.
+  const rows = generateTestDataset(60, 60);
+  const outputPath = path.resolve(
+    process.cwd(),
+    `StructuSight-Presentation-${new Date().toISOString().split('T')[0]}.pptx`
+  );
+  const commonOptions = {
+    selectedSections: ['rejected', 'pending'],
+    rejectedPageSize: 14,
+    pendingPageSize: 14,
+    monthlyStart: '2026-06-01',
+    monthlyEnd: '2026-12-02',
+    cutoffDate: '2026-12-02'
+  };
+
+  try {
+    const fullDeck = await generatePptxReport(
+      rows,
+      null,
+      'presentation',
+      undefined,
+      { ...commonOptions, deckType: 'full' }
+    );
+    const fullSlides = (fullDeck as any)._slides || (fullDeck as any).slides || [];
+
+    const executiveDeck = await generatePptxReport(
+      rows,
+      null,
+      'presentation',
+      undefined,
+      { ...commonOptions, deckType: 'executive' }
+    );
+    const executiveSlides = (executiveDeck as any)._slides || (executiveDeck as any).slides || [];
+
+    if (!Array.isArray(fullSlides) || !Array.isArray(executiveSlides)) {
+      throw new Error('PPTX slide collections were not exposed by the generated decks.');
+    }
+    const slideReduction = fullSlides.length - executiveSlides.length;
+    if (slideReduction < 3 || executiveSlides.length === 0) {
+      throw new Error(
+        `Executive appendix limits did not reduce both multi-page appendices: full=${fullSlides.length}, executive=${executiveSlides.length}, reduction=${slideReduction} (expected at least 3).`
+      );
+    }
+
+    console.log(
+      `✔ Verified PPTX detail profiles with a 60-rejected / 60-pending fixture: full dossier=${fullSlides.length} slides, executive brief=${executiveSlides.length} slides, reduction=${slideReduction} slides.`
+    );
+
+    const viewModel = buildPresentationViewModel(rows, null, 'presentation', {
+      startDate: '2026-06-01',
+      endDate: '2026-12-02',
+      monthlyStart: '2026-06-01',
+      monthlyEnd: '2026-12-02',
+      cutoffDate: '2026-12-02'
+    });
+    if (
+      viewModel.appendices.rejectedItems.length <= 30 ||
+      viewModel.appendices.pendingItems.length <= 30
+    ) {
+      throw new Error(
+        `PDF appendix fixture did not exceed two pages per section: rejected=${viewModel.appendices.rejectedItems.length}, pending=${viewModel.appendices.pendingItems.length}`
+      );
+    }
+
+    const pdfSections = ['rejected', 'pending'];
+    const fullPdf = await renderPresentationPdf(viewModel, {
+      pageSize: '16x9',
+      orientation: 'landscape',
+      selectedSections: pdfSections,
+      deckType: 'full'
+    });
+    const executivePdf = await renderPresentationPdf(viewModel, {
+      pageSize: '16x9',
+      orientation: 'landscape',
+      selectedSections: pdfSections,
+      deckType: 'executive'
+    });
+    const pdfReduction = fullPdf.totalPages - executivePdf.totalPages;
+    if (pdfReduction < 2 || executivePdf.totalPages === 0) {
+      throw new Error(
+        `PDF executive appendix limits did not reduce both multi-page appendices: full=${fullPdf.totalPages}, executive=${executivePdf.totalPages}, reduction=${pdfReduction} (expected at least 2).`
+      );
+    }
+    console.log(
+      `✔ Verified PDF detail profiles with rejected=${viewModel.appendices.rejectedItems.length} and pending=${viewModel.appendices.pendingItems.length}: full dossier=${fullPdf.totalPages} pages, executive brief=${executivePdf.totalPages} pages, reduction=${pdfReduction} pages.`
+    );
+  } finally {
+    if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+  }
+}
+
+function verifyUnclassifiedStatusVisibility(): void {
+  const row = {
+    id: 'DOC-UNCLASSIFIED-001',
+    logType: 'DOC',
+    workflowFamily: 'DOC',
+    documentType: 'DOC',
+    docNo: 'DOC-UNCLASSIFIED-001',
+    trade: 'Arch',
+    discipline: 'Arch',
+    rev: '00',
+    status: '',
+    code: '',
+    recordStatus: '',
+    workflowStage: '',
+    action: '',
+    submissionDate: '2026-06-01',
+    dueDate: '2026-06-15',
+    contractor: 'Contractor',
+    consultant: 'Consultant',
+    remarks: '',
+    isLatestRev: true,
+    isRev0: true,
+    overdue: false
+  } as SubmittalRow;
+
+  const viewModel = buildPresentationViewModel([row], null, 'presentation', {
+    monthlyStart: '2026-06-01',
+    monthlyEnd: '2026-06-30',
+    cutoffDate: '2026-06-30'
+  });
+  const snapshot = viewModel.cumulativeExecutiveOverview || viewModel.executiveOverview;
+  const detailRow = viewModel.cumulativePrimaryDetailBreakdown?.rows[0] ||
+    viewModel.primaryDetailBreakdown.rows[0];
+  const unclassifiedSegment = snapshot.statusDistribution.find(s => s.status === 'UNCLASSIFIED');
+
+  if (
+    snapshot.totalUniqueItems !== 1 ||
+    snapshot.pending !== 0 ||
+    snapshot.unclassified !== 1 ||
+    snapshot.statusReconciliationDelta !== 0 ||
+    !snapshot.statusReconciled ||
+    !unclassifiedSegment ||
+    unclassifiedSegment.count !== 1 ||
+    detailRow?.pending !== 0 ||
+    detailRow?.unclassified !== 1
+  ) {
+    throw new Error(
+      'Unclassified status must remain separate from Pending and reconcile the unique population.'
+    );
+  }
+  console.log('✔ Unclassified status remains visible as its own bucket and reconciles the executive/detail view.');
+}
+
 // Automatically execute audit suite when run directly via tsx
 async function main() {
+  verifySmartExportPdfGateWiring();
+  verifyUnclassifiedStatusVisibility();
   runExecutiveNarrativeIntegrityAudit();
   await runActualNcrPptxAndPdfArtifactAudit();
+  await verifyPptxExecutiveAppendixLimit();
 }
 main().catch(err => {
   console.error(err);

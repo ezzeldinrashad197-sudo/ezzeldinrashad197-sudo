@@ -34,7 +34,8 @@ import {
   resolveRowRegister,
   resolveUniqueSubmittalStats,
   auditOfficialSourcePopulation,
-  exportOfficialManagementReportXlsx
+  exportOfficialManagementReportXlsx,
+  processUniqueSubmittalEngine
 } from '../managementReportOutput';
 import { calculateExecutiveDashboardData, compileStatsForBaseType } from '../exportHelpers';
 import { buildPresentationViewModel } from '../presentationViewModel';
@@ -1431,6 +1432,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-001',
         docNo: 'NCR-001',
         rev: '00',
+        ncrLastRev: 'Yes',
+        isLatestRev: true,
         discipline: 'STR',
         submissionDate: '2026-06-01', // Issued June 1
         ncrSentDateCorrectiveAction: '2026-06-20', // Sent June 20 (19 days > 14 days)
@@ -1461,6 +1464,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-100',
         docNo: 'NCR-100',
         rev: '00',
+        ncrLastRev: 'No',
+        isLatestRev: false,
         discipline: 'Arch',
         submissionDate: '2026-06-03',
         ncrSentDateCorrectiveAction: '2026-06-10',
@@ -1476,6 +1481,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-100',
         docNo: 'NCR-100',
         rev: '01',
+        ncrLastRev: 'No',
+        isLatestRev: false,
         discipline: 'Arch',
         submissionDate: '2026-06-03',
         ncrSentDateCorrectiveAction: '2026-06-10',
@@ -1491,6 +1498,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-100',
         docNo: 'NCR-100',
         rev: '02',
+        ncrLastRev: 'Yes',
+        isLatestRev: true,
         discipline: 'Arch',
         submissionDate: '2026-06-03',
         ncrSentDateCorrectiveAction: '2026-06-22',
@@ -1533,6 +1542,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-200',
         docNo: 'NCR-200',
         rev: '00',
+        ncrLastRev: 'No',
+        isLatestRev: false,
         discipline: 'STR',
         submissionDate: '2026-06-03',
         ncrSentDateCorrectiveAction: '2026-06-20',
@@ -1547,6 +1558,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-200',
         docNo: 'NCR-200',
         rev: '01',
+        ncrLastRev: 'Yes',
+        isLatestRev: true,
         discipline: 'STR',
         submissionDate: '2026-06-03', // Inherited June 03 issue date!
         ncrSentDateCorrectiveAction: '2026-07-10', // Actual Rev01 activity in July!
@@ -1607,6 +1620,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-301',
         docNo: 'NCR-301',
         rev: '00',
+        ncrLastRev: 'Yes',
+        isLatestRev: true,
         discipline: 'STR',
         submissionDate: '2026-06-05',
         ncrSentDateCorrectiveAction: '',
@@ -1621,6 +1636,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-302',
         docNo: 'NCR-302',
         rev: '00',
+        ncrLastRev: 'Yes',
+        isLatestRev: true,
         discipline: 'Arch',
         submissionDate: '2026-06-06',
         ncrSentDateCorrectiveAction: '2026-06-12',
@@ -1635,6 +1652,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-303',
         docNo: 'NCR-303',
         rev: '00',
+        ncrLastRev: 'Yes',
+        isLatestRev: true,
         discipline: 'Mech',
         submissionDate: '2026-06-07',
         ncrSentDateCorrectiveAction: '2026-06-14',
@@ -1650,6 +1669,8 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
         ncrRef: 'NCR-304',
         docNo: 'NCR-304',
         rev: '01',
+        ncrLastRev: 'Yes',
+        isLatestRev: true,
         discipline: 'SURVEY',
         submissionDate: '2026-06-08',
         ncrSentDateCorrectiveAction: '2026-06-15',
@@ -2731,6 +2752,130 @@ export function runCanonicalCalculationTests(): { name: string; passed: boolean;
       edgeAudit.grandTotal.rowUnclassified !== 1
     ) {
       throw new Error(`Edge auditOfficialSourcePopulation mismatch: ${JSON.stringify(edgeAudit)}`);
+    }
+  });
+
+  test('ER-038: unique submittal status respects as-of cutoff when later revision exists in full context', () => {
+    const beforeCutoff: SubmittalRow = {
+      id: 'ER038-SUB-1-R0',
+      registerIdentity: 'SDW',
+      discipline: 'STR',
+      submissionRef: 'ER038-SUB-001',
+      docNo: 'ER038-DWG-001',
+      rev: '00',
+      status: 'PENDING',
+      submissionDate: '2026-01-10',
+      documentType: 'SDW-STR'
+    } as SubmittalRow;
+    const afterCutoff: SubmittalRow = {
+      id: 'ER038-SUB-1-R1',
+      registerIdentity: 'SDW',
+      discipline: 'STR',
+      submissionRef: 'ER038-SUB-001',
+      docNo: 'ER038-DWG-001',
+      rev: '01',
+      status: 'APPROVED',
+      submissionDate: '2026-03-10',
+      documentType: 'SDW-STR'
+    } as SubmittalRow;
+
+    const historicalEngine = processUniqueSubmittalEngine(
+      [beforeCutoff, afterCutoff],
+      '2026-02-01'
+    );
+    const latestEngine = processUniqueSubmittalEngine(
+      [beforeCutoff, afterCutoff]
+    );
+    const historicalResolution = historicalEngine.get(getSubmissionIdentityKey(beforeCutoff));
+    const latestResolution = latestEngine.get(getSubmissionIdentityKey(beforeCutoff));
+    if (
+      historicalEngine.size !== 1 ||
+      historicalResolution?.managementStatus !== 'PENDING' ||
+      historicalResolution.latest.id !== beforeCutoff.id ||
+      latestEngine.size !== 1 ||
+      latestResolution?.managementStatus !== 'APPROVED' ||
+      latestResolution.latest.id !== afterCutoff.id
+    ) {
+      throw new Error(`ER-038 direct engine cutoff mismatch: historical=${historicalResolution?.managementStatus}/${historicalResolution?.latest.id}, latest=${latestResolution?.managementStatus}/${latestResolution?.latest.id}`);
+    }
+
+    const snapshot = resolveUniqueSubmittalStats(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff],
+      '2026-02-01'
+    );
+    const latestOverall = resolveUniqueSubmittalStats(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff]
+    );
+    const officialSnapshot = buildManagementReportOutput(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff],
+      'ALL',
+      'register',
+      '2026-02-01'
+    );
+    const excelSnapshot = exportOfficialManagementReportXlsx(
+      [beforeCutoff],
+      [beforeCutoff, afterCutoff],
+      { cutoffDate: '2026-02-01', skipDownload: true }
+    );
+    const rfiRow: SubmittalRow = {
+      id: 'ER038-RFI-001',
+      registerIdentity: 'RFI',
+      discipline: 'STR',
+      docNo: 'RFI-001',
+      rev: '00',
+      status: 'PENDING',
+      submissionDate: '2026-01-15',
+      documentType: 'RFI-STR',
+      logType: 'RFI'
+    } as SubmittalRow;
+    const filteredView = buildPresentationViewModel(
+      [beforeCutoff, afterCutoff, rfiRow],
+      null,
+      'monthly',
+      {
+        cutoffDate: '2026-02-01',
+        matchesFilters: (row: SubmittalRow) => row.id !== afterCutoff.id,
+        isExcludedFromGeneralStats: (row: SubmittalRow) =>
+          (row.documentType || '').toUpperCase().includes('RFI'),
+        excludeFromGeneralStats: true
+      }
+    );
+
+    const presentationView = buildPresentationViewModel(
+      [beforeCutoff, afterCutoff, rfiRow],
+      null,
+      'presentation',
+      {
+        cutoffDate: '2026-02-01',
+        matchesFilters: (row: SubmittalRow) => row.id !== afterCutoff.id,
+        isExcludedFromGeneralStats: (row: SubmittalRow) =>
+          (row.documentType || '').toUpperCase().includes('RFI'),
+        excludeFromGeneralStats: true
+      }
+    );
+    if (
+      presentationView.rawDataset.length !== 2 ||
+      presentationView.executiveOverview.totalHistoricalRows !== 1 ||
+      !presentationView.registers.some(register => register.baseType === 'RFI') ||
+      snapshot.totalSubmittals !== 1 ||
+      snapshot.uniquePending !== 1 ||
+      snapshot.uniqueApproved !== 0 ||
+      latestOverall.uniqueApproved !== 1 ||
+      latestOverall.uniquePending !== 0 ||
+      officialSnapshot.grandTotal.totalSubmittals !== 1 ||
+      officialSnapshot.grandTotal.pending !== 1 ||
+      officialSnapshot.grandTotal.approved !== 0 ||
+      excelSnapshot.registerReport.grandTotal.pending !== 1 ||
+      excelSnapshot.registerReport.grandTotal.approved !== 0 ||
+      filteredView.rawDataset.length !== 2 ||
+      !filteredView.rawDataset.some(row => row.id === beforeCutoff.id) ||
+      !filteredView.rawDataset.some(row => row.id === rfiRow.id) ||
+      filteredView.monthlyExecutiveOverview.totalHistoricalRows !== 1
+    ) {
+      throw new Error(`ER-038 as-of status cutoff mismatch: snapshot=${JSON.stringify(snapshot)}, latest=${JSON.stringify(latestOverall)}, officialGrandTotal=${JSON.stringify(officialSnapshot.grandTotal)}, excelGrandTotal=${JSON.stringify(excelSnapshot.registerReport.grandTotal)}, filteredView=${JSON.stringify({raw: filteredView.rawDataset.length, historical: filteredView.monthlyExecutiveOverview.totalHistoricalRows})}`);
     }
   });
 

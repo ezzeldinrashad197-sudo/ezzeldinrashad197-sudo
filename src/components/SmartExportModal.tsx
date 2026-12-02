@@ -5,6 +5,7 @@ import { ProjectSettings, SubmittalRow } from '../types';
 import { generatePptxReport } from '../analytics/exportEngine';
 import { buildPresentationViewModel } from '../analytics/presentationViewModel';
 import { renderPresentationPdf } from '../analytics/presentationPdfRenderer';
+import { validatePresentationPdf } from '../analytics/pdfValidationGate';
 import { prepareChartsForCapture } from '../hooks/useExport';
 import { sanitizeClonedDomForHtml2Canvas, computeSafeHtml2CanvasScale } from '../utils/pdfDomSanitizer';
 
@@ -67,6 +68,7 @@ export default function SmartExportModal({
     const [rangeEnd, setRangeEnd] = useState<number>(20);
     const [arabicEnabled, setArabicEnabled] = useState<boolean>(language === 'ar');
     const [dataScope, setDataScope] = useState<'active' | 'monthly' | 'cumulative'>('active');
+    const [deckType, setDeckType] = useState<'executive' | 'full'>('executive');
 
     // Keep arabicEnabled in sync when application language changes
     React.useEffect(() => {
@@ -206,6 +208,7 @@ export default function SmartExportModal({
 
             const exportOptions = {
                 selectedSections: sectionsList,
+                deckType,
                 slideRangeStart: rangeType === 'custom' ? rangeStart : undefined,
                 slideRangeEnd: rangeType === 'custom' ? rangeEnd : undefined,
                 arabicEnabled: effectiveArabic,
@@ -214,6 +217,8 @@ export default function SmartExportModal({
                 startDate,
                 endDate,
                 cutoffDate: endDate,
+                matchesFilters,
+                isExcludedFromGeneralStats,
                 primaryColor,
                 accentColor,
                 pageSize,
@@ -251,7 +256,10 @@ export default function SmartExportModal({
                             endDate,
                             monthlyStart: startDate,
                             monthlyEnd: endDate,
-                            cutoffDate: endDate
+                            cutoffDate: endDate,
+                            matchesFilters,
+                            isExcludedFromGeneralStats,
+                            excludeFromGeneralStats: true
                         }
                     );
 
@@ -259,6 +267,7 @@ export default function SmartExportModal({
                         pageSize: pageSize.toLowerCase() as any,
                         orientation: orientation.toLowerCase() as any,
                         selectedSections: sectionsList,
+                        deckType,
                         slideRangeStart: rangeType === 'custom' ? rangeStart : undefined,
                         slideRangeEnd: rangeType === 'custom' ? rangeEnd : undefined,
                         customHeader,
@@ -268,6 +277,15 @@ export default function SmartExportModal({
                         showProjectInfo
                     });
 
+                    const validation = validatePresentationPdf(pdf, viewModel, {
+                        requireReportIdentity: sectionsList.includes('cover') || sectionsList.includes('info'),
+                        requireExecutiveKpi: sectionsList.includes('cover') || sectionsList.includes('metrics')
+                    });
+                    if (!validation.passed) {
+                        console.error('[Smart Export PDF Validation] Failed:', validation);
+                        throw new Error('PDF Export Validation Failed');
+                    }
+                    console.log('[Smart Export PDF Validation] Passed:', validation);
                     pdf.save(filename);
                 };
 
@@ -374,6 +392,37 @@ export default function SmartExportModal({
                                     >
                                         <Clock className="w-4.5 h-4.5 text-[#D4AF37]" />
                                         <span>{isRtl ? 'التقرير التراكمي الشامل' : 'Cumulative Only'}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Output Detail Level */}
+                            <div>
+                                <span className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                                    {isRtl ? 'مستوى تفاصيل التقرير' : 'Report Detail Level'}
+                                </span>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setDeckType('executive')}
+                                        className={`p-3 rounded-xl border text-sm font-semibold transition-all text-start ${deckType === 'executive' ? 'border-[#0A192F] bg-white text-[#0A192F] shadow-sm' : 'border-slate-200 hover:bg-white bg-white/40 text-slate-600'}`}
+                                        aria-pressed={deckType === 'executive'}
+                                    >
+                                        <span className="block font-bold">{isRtl ? 'ملخص تنفيذي' : 'Executive Brief'}</span>
+                                        <span className="block text-xs font-normal text-slate-400 mt-1">
+                                            {isRtl ? 'يحدّ الملاحق إلى أول صفحتين لكل قائمة' : 'Limits each appendix to its first two pages'}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDeckType('full')}
+                                        className={`p-3 rounded-xl border text-sm font-semibold transition-all text-start ${deckType === 'full' ? 'border-[#0A192F] bg-white text-[#0A192F] shadow-sm' : 'border-slate-200 hover:bg-white bg-white/40 text-slate-600'}`}
+                                        aria-pressed={deckType === 'full'}
+                                    >
+                                        <span className="block font-bold">{isRtl ? 'الملف التفصيلي الكامل' : 'Full Dossier'}</span>
+                                        <span className="block text-xs font-normal text-slate-400 mt-1">
+                                            {isRtl ? 'يشمل جميع صفحات الملاحق والسجلات' : 'Includes all appendix and register pages'}
+                                        </span>
                                     </button>
                                 </div>
                             </div>

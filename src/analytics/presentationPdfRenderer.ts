@@ -555,9 +555,9 @@ export async function renderPresentationPdf(
     pdf.setTextColor(32, 56, 100);
     pdf.text('STATUS DISTRIBUTION (ALL LOGS)', 109, botY + 8);
 
-    let distRowY = botY + 18;
+    let distRowY = botY + 16;
     snapshot.statusDistribution.forEach(st => {
-      pdf.setFontSize(7.5);
+      pdf.setFontSize(6.3);
       pdf.setFont('helvetica', 'normal');
       pdf.setTextColor(51, 65, 85);
       pdf.text(st.labelEn, 109, distRowY);
@@ -572,7 +572,7 @@ export async function renderPresentationPdf(
       const rgb = hexToRgb(st.color);
       pdf.setFillColor(rgb.r, rgb.g, rgb.b);
       pdf.rect(109, distRowY + 2, Math.max(1, (st.percentage / 100) * 78), 2, 'F');
-      distRowY += 13;
+      distRowY += 9.5;
     });
 
     // Bottom Right: Analytical Observations & Reconciliation Invariant
@@ -666,8 +666,10 @@ export async function renderPresentationPdf(
         { key: 'totalUnique', label: 'Total Unique', widthRatio: 0.78 },
         { key: 'approved', label: 'Cur. Appr.', widthRatio: 0.75 },
         { key: 'rejectedOpen', label: 'Cur. Rej Open', widthRatio: 0.78 },
-        { key: 'rejectedClosed', label: 'Cur. Rej Cls', widthRatio: 0.78 },
-        { key: 'pending', label: 'Cur. Pend.', widthRatio: 0.72 }
+        { key: 'rejectedClosed', label: 'Cur. Rej Cls', widthRatio: 0.72 },
+        { key: 'finalClosed', label: 'Final Closed', widthRatio: 0.68 },
+        { key: 'pending', label: 'Cur. Pend.', widthRatio: 0.68 },
+        { key: 'unclassified', label: 'Unclass.', widthRatio: 0.7 }
       ];
 
       const detailPageSize = 15;

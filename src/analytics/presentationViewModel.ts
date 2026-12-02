@@ -65,8 +65,12 @@ export interface ExecutivePeriodSnapshot {
   approved: number;
   rejectedOpen: number;
   rejectedClosed: number;
+  finalClosed: number;
   totalRejected: number;
   pending: number;
+  unclassified: number;
+  statusReconciliationDelta: number;
+  statusReconciled: boolean;
   activeItems: number;
   approvalRate: number;
   overdueCount: number;
@@ -128,7 +132,9 @@ export interface PrimaryDetailTableData {
     approved: number;
     rejectedOpen: number;
     rejectedClosed: number;
+    finalClosed?: number;
     pending: number;
+    unclassified?: number;
     superseded: number;
     rowAppClosed: number;
     rowRejOpen: number;
@@ -147,7 +153,9 @@ export interface PrimaryDetailTableData {
     approved: number;
     rejectedOpen: number;
     rejectedClosed: number;
+    finalClosed?: number;
     pending: number;
+    unclassified?: number;
     superseded: number;
     rowAppClosed: number;
     rowRejOpen: number;
@@ -226,8 +234,13 @@ function buildSnapshotFromDash(
   const approved = globalStats.approved || 0;
   const rejectedOpen = globalStats.rejectedOpen || 0;
   const rejectedClosed = globalStats.rejectedClosed || 0;
+  const finalClosed = globalStats.finalClosed || globalStats.currentFinalClosed || 0;
   const totalRejected = rejectedOpen + rejectedClosed;
   const pending = globalStats.pending || 0;
+  const unclassified = globalStats.unclassified || 0;
+  const statusReconciliationDelta = totalUniqueItems -
+    (approved + rejectedOpen + rejectedClosed + finalClosed + pending + unclassified);
+  const statusReconciled = statusReconciliationDelta === 0;
   const activeItems = rejectedOpen + pending;
   const approvalRate = globalStats.approvalRate || 0;
   const overdueCount = globalStats.overdue || 0;
@@ -262,12 +275,28 @@ function buildSnapshotFromDash(
       color: '881337'
     },
     {
+      status: 'FINAL_CLOSED',
+      labelEn: 'Final Closed',
+      labelAr: 'مغلق نهائياً',
+      count: finalClosed,
+      percentage: totalHistoricalRows > 0 ? Number(((finalClosed / totalHistoricalRows) * 100).toFixed(1)) : 0,
+      color: '0F766E'
+    },
+    {
       status: 'PENDING',
       labelEn: 'Pending / Review',
       labelAr: 'معلق قيد المراجعة',
       count: pending,
       percentage: totalHistoricalRows > 0 ? Number(((pending / totalHistoricalRows) * 100).toFixed(1)) : 0,
       color: 'F57C00'
+    },
+    {
+      status: 'UNCLASSIFIED',
+      labelEn: 'Unclassified / Review',
+      labelAr: 'غير مصنف / يتطلب المراجعة',
+      count: unclassified,
+      percentage: totalHistoricalRows > 0 ? Number(((unclassified / totalHistoricalRows) * 100).toFixed(1)) : 0,
+      color: '64748B'
     },
     {
       status: 'SUPERSEDED',
@@ -304,8 +333,12 @@ function buildSnapshotFromDash(
     approved,
     rejectedOpen,
     rejectedClosed,
+    finalClosed,
     totalRejected,
     pending,
+    unclassified,
+    statusReconciliationDelta,
+    statusReconciled,
     activeItems,
     approvalRate,
     overdueCount,
@@ -344,7 +377,9 @@ function buildDetailBreakdownFromDash(
     { key: 'approved', label: 'Cur. App/Closed' },
     { key: 'rejectedOpen', label: 'Cur. Rej Open' },
     { key: 'rejectedClosed', label: 'Cur. Rej Closed' },
-    { key: 'pending', label: 'Cur. Pending' }
+    { key: 'finalClosed', label: 'Cur. Final Closed' },
+    { key: 'pending', label: 'Cur. Pending' },
+    { key: 'unclassified', label: 'Cur. Unclassified' }
   ];
 
   const detailLayout = calculateTableLayout(detailHeaders, 9.4, true, isArabic ? 'ar' : 'en');
@@ -359,7 +394,9 @@ function buildDetailBreakdownFromDash(
   let sumCurApp = 0;
   let sumCurRejOpen = 0;
   let sumCurRejClosed = 0;
+  let sumCurFinalClosed = 0;
   let sumCurPending = 0;
+  let sumCurUnclassified = 0;
   let sumCritical = 0;
   let sumSuperseded = 0;
 
@@ -369,6 +406,9 @@ function buildDetailBreakdownFromDash(
     const rowRejOpen = row.stats.rowRejectedOpen ?? (row.stats.rejectedOpenRows || 0);
     const rowPend = row.stats.rowPending || 0;
     const tRows = row.stats.totalSubmittedSheets || 0;
+    const currentFinalClosed = row.stats.currentFinalClosed || 0;
+    const currentPending = row.stats.pending || 0;
+    const currentUnclassified = row.stats.unclassified || 0;
     const tUnique = row.stats.totalUniqueDrawings || 0;
     const superRows = Math.max(0, tRows - tUnique);
 
@@ -382,7 +422,9 @@ function buildDetailBreakdownFromDash(
     sumCurApp += (row.stats.currentApproved || 0);
     sumCurRejOpen += (row.stats.currentRejectedOpen || 0);
     sumCurRejClosed += (row.stats.currentRejectedClosed || 0);
-    sumCurPending += (row.stats.currentPending || 0);
+    sumCurFinalClosed += currentFinalClosed;
+    sumCurPending += currentPending;
+    sumCurUnclassified += currentUnclassified;
     sumCritical += crit;
     sumSuperseded += superRows;
 
@@ -399,7 +441,9 @@ function buildDetailBreakdownFromDash(
       approved: row.stats.currentApproved || 0,
       rejectedOpen: row.stats.currentRejectedOpen || 0,
       rejectedClosed: row.stats.currentRejectedClosed || 0,
-      pending: row.stats.currentPending || 0,
+      finalClosed: currentFinalClosed,
+      pending: currentPending,
+      unclassified: currentUnclassified,
       superseded: superRows,
       rowAppClosed,
       rowRejOpen,
@@ -420,7 +464,9 @@ function buildDetailBreakdownFromDash(
     approved: sumCurApp,
     rejectedOpen: sumCurRejOpen,
     rejectedClosed: sumCurRejClosed,
+    finalClosed: sumCurFinalClosed,
     pending: sumCurPending,
+    unclassified: sumCurUnclassified,
     superseded: sumSuperseded,
     rowAppClosed: sumRowAppClosed,
     rowRejOpen: sumRowRejOpen,
@@ -459,16 +505,29 @@ export function buildPresentationViewModel(
     if (cutoffDate && r.submissionDate && r.submissionDate > cutoffDate) return false;
     return true;
   };
-  const monthlyData = data.filter(isMonthlyRow);
+  // Presentation filters define the visible report population, while the full
+  // source dataset remains available below as historical revision context.
+  const visibleData = data.filter((row: SubmittalRow) =>
+    typeof opts?.matchesFilters !== 'function' || opts.matchesFilters(row)
+  );
+  const monthlyData = visibleData.filter(isMonthlyRow);
   const cumulativeData = cutoffDate
-    ? data.filter(r => !r.submissionDate || r.submissionDate <= cutoffDate)
-    : data;
+    ? visibleData.filter(r => !r.submissionDate || r.submissionDate <= cutoffDate)
+    : visibleData;
+  // General-stat exclusions must not erase rows from the dedicated register
+  // breakdowns; keep a separate population for executive aggregates.
+  const monthlyGeneralData = opts?.excludeFromGeneralStats === true && typeof opts?.isExcludedFromGeneralStats === 'function'
+    ? monthlyData.filter((row: SubmittalRow) => !opts.isExcludedFromGeneralStats(row))
+    : monthlyData;
+  const cumulativeGeneralData = opts?.excludeFromGeneralStats === true && typeof opts?.isExcludedFromGeneralStats === 'function'
+    ? cumulativeData.filter((row: SubmittalRow) => !opts.isExcludedFromGeneralStats(row))
+    : cumulativeData;
 
   const activeDataset = mode === 'monthly' ? monthlyData : cumulativeData;
 
   // 1. Executive Dashboard Data (passing projectInfo consistently for SLA accuracy)
-  const monthlyDashData = calculateExecutiveDashboardData(monthlyData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
-  const cumulativeDashData = calculateExecutiveDashboardData(cumulativeData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+  const monthlyDashData = calculateExecutiveDashboardData(monthlyGeneralData, data, true, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
+  const cumulativeDashData = calculateExecutiveDashboardData(cumulativeGeneralData, data, false, isArabic ? 'ar' : 'en', cutoffDate, projectInfo);
   const dashData = mode === 'monthly' ? monthlyDashData : cumulativeDashData;
 
   const monthlyExecutiveOverview = buildSnapshotFromDash(monthlyDashData, projectInfo, isArabic);
@@ -482,7 +541,7 @@ export function buildPresentationViewModel(
 
   // 3. Register-Level Models
   const baseTypesOrder = ['SDW', 'SHD', 'ABD', 'MAR', 'DOC', 'WIR', 'MIR', 'RFI', 'NCR', 'SOR', 'LTR'];
-  const presentBaseTypes = Array.from(new Set(data.map(d => {
+  const presentBaseTypes = Array.from(new Set(visibleData.map(d => {
     if (d.workflowFamily && d.workflowFamily !== 'UNKNOWN') {
       const wf = d.workflowFamily.toUpperCase();
       return wf === 'LETTER' ? 'LTR' : (wf === 'SHD' ? 'SDW' : wf);
@@ -623,8 +682,8 @@ export function buildPresentationViewModel(
   });
 
   // 4. Trade Breakdown (Monthly & Cumulative)
-  const monthlyTrades = computeTradeBreakdown(monthlyData, data, cutoffDate, projectInfo);
-  const cumulativeTrades = computeTradeBreakdown(cumulativeData, data, cutoffDate, projectInfo);
+  const monthlyTrades = computeTradeBreakdown(monthlyGeneralData, data, cutoffDate, projectInfo);
+  const cumulativeTrades = computeTradeBreakdown(cumulativeGeneralData, data, cutoffDate, projectInfo);
 
   // 5. Appendices (Pending Overdue on latest valid revision + Rejected Historical Events sorted monotonically)
   const slaDays = projectInfo?.slaDays?.default ?? 14;

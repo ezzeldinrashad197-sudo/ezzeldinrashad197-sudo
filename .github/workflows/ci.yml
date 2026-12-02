@@ -19,7 +19,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Setup Java Runtime for Firebase Emulator Suite
         uses: actions/setup-java@v4
@@ -29,6 +28,38 @@ jobs:
 
       - name: Install Project Dependencies (Strict npm ci)
         run: npm ci
+
+      - name: 'Gate 0.1: Capture Full Dependency Audit Evidence (Non-Blocking)'
+        shell: bash
+        run: |
+          npm audit --json > npm-audit-report.json || true
+
+      - name: 'Gate 0: Engineering Remediation & Legacy Runtime Audit'
+        run: npm run remediation-audit
+
+      - name: 'Gate 0.5: Tenant Migration Audit Fail-Closed Safety'
+        run: npm run test:tenant-audit-safety
+
+      - name: 'Gate 0.6: Security Self-Test Cannot Claim Unverified Tenant Compliance'
+        run: npm run test:security-self-test-honesty
+
+      - name: 'Gate 0.7: AI Insights Single Identity Verification'
+        run: npm run test:ai-insights-auth-once
+
+      - name: 'Gate 0.8: AI Job Ownership and Per-User Cache Isolation'
+        run: npm run test:job-owner-scope
+
+      - name: 'Gate 0.9: Metrics Endpoint Does Not Expose Security Event Details'
+        run: npm run test:metrics-telemetry-privacy
+
+      - name: 'Gate 0.10: Public Endpoint Information Disclosure'
+        run: npm run test:public-endpoint-disclosure
+
+      - name: 'Gate 0.11: Spreadsheet Upload Resource Limits Regression'
+        run: npm run test:upload-limits
+
+      - name: 'Gate 0.12: Critical proxy-addr patched-version guard'
+        run: npm run test:proxy-addr
 
       - name: 'Gate 1: Type Integrity & Syntax Lint (tsc --noEmit)'
         run: npm run lint
@@ -44,6 +75,12 @@ jobs:
 
       - name: 'Gate 5: Real Firestore Security Rules Runtime Verification (Firebase Emulator)'
         run: npx firebase emulators:exec --project ai-studio-b1fedb55-c17f-4221-b883-f1ee17f1362f --only firestore "npm run test:firestore-runtime"
+
+      - name: 'Gate 5.5: Two-Tenant Isolation Prototype (Separate Ruleset)'
+        run: npx firebase emulators:exec --project structusight-tenant-prototype --only firestore "npm run test:tenant-isolation-prototype"
+
+      - name: 'Gate 5.6: Server Tenant Authorization Policy Unit Tests'
+        run: npm run test:tenant-api-policy
 
       - name: 'Gate 6: Sequence Population Integrity & Observation-Only Audit'
         run: npm run test:sequence
@@ -75,6 +112,9 @@ jobs:
       - name: 'Gate 15: Chapter 16 / ER-013 Backend Metrics Calculation Engine'
         run: npm run test:er013
 
+      - name: 'Gate 22: Authoritative NCR Source Workbook Forensic Reconciliation'
+        run: npm run test:ncr-authoritative
+
       - name: 'Gate 16: End-to-End Integration & Golden Dataset Parity (0 Variance)'
         run: npm run run-integration-tests
 
@@ -89,3 +129,22 @@ jobs:
 
       - name: 'Gate 20: Production Build & Asset Verification'
         run: npm run build
+
+      - name: 'Gate 21: Production Entrypoint, Health & Runtime Smoke Tests'
+        run: npm run test:deployment
+
+      - name: 'Upload Regression & Certification Evidence'
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structusight-certification-evidence
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            src/docs/regression-results.json
+            src/docs/verification-report.csv
+            src/docs/coverage-summary.json
+            src/docs/FullRegressionOutput.log
+            src/docs/*evidence*.json
+            evidence/certification/*.pdf
+            npm-audit-report.json
