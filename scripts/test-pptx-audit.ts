@@ -691,6 +691,45 @@ async function verifyPptxExecutiveAppendixLimit(): Promise<void> {
     console.log(
       `✔ Verified PPTX detail profiles with a 60-rejected / 60-pending fixture: full dossier=${fullSlides.length} slides, executive brief=${executiveSlides.length} slides, reduction=${slideReduction} slides.`
     );
+
+    const viewModel = buildPresentationViewModel(rows, null, 'presentation', {
+      startDate: '2026-06-01',
+      endDate: '2026-12-02',
+      monthlyStart: '2026-06-01',
+      monthlyEnd: '2026-12-02',
+      cutoffDate: '2026-12-02'
+    });
+    if (
+      viewModel.appendices.rejectedItems.length <= 30 ||
+      viewModel.appendices.pendingItems.length <= 30
+    ) {
+      throw new Error(
+        `PDF appendix fixture did not exceed two pages per section: rejected=${viewModel.appendices.rejectedItems.length}, pending=${viewModel.appendices.pendingItems.length}`
+      );
+    }
+
+    const pdfSections = ['rejected', 'pending'];
+    const fullPdf = await renderPresentationPdf(viewModel, {
+      pageSize: '16x9',
+      orientation: 'landscape',
+      selectedSections: pdfSections,
+      deckType: 'full'
+    });
+    const executivePdf = await renderPresentationPdf(viewModel, {
+      pageSize: '16x9',
+      orientation: 'landscape',
+      selectedSections: pdfSections,
+      deckType: 'executive'
+    });
+    const pdfReduction = fullPdf.totalPages - executivePdf.totalPages;
+    if (pdfReduction < 2 || executivePdf.totalPages === 0) {
+      throw new Error(
+        `PDF executive appendix limits did not reduce both multi-page appendices: full=${fullPdf.totalPages}, executive=${executivePdf.totalPages}, reduction=${pdfReduction} (expected at least 2).`
+      );
+    }
+    console.log(
+      `✔ Verified PDF detail profiles with rejected=${viewModel.appendices.rejectedItems.length} and pending=${viewModel.appendices.pendingItems.length}: full dossier=${fullPdf.totalPages} pages, executive brief=${executivePdf.totalPages} pages, reduction=${pdfReduction} pages.`
+    );
   } finally {
     if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
   }
