@@ -838,7 +838,9 @@ export const calculateExecutiveDashboardData = (
         { name: language === 'ar' ? 'معتمد' : 'Approved', value: globalStats.approved, color: '10B981' },
         { name: language === 'ar' ? 'مرفوض مفتوح' : 'Rejected Open', value: globalStats.rejectedOpen, color: 'F43F5E' },
         { name: language === 'ar' ? 'مرفوض مغلق' : 'Rejected Closed', value: globalStats.rejectedClosed, color: 'B91C1C' },
+        { name: language === 'ar' ? 'مغلق نهائياً' : 'Final Closed', value: globalStats.finalClosed || globalStats.currentFinalClosed || 0, color: '0F766E' },
         { name: language === 'ar' ? 'معلق قيد المراجعة' : 'Pending Review', value: globalStats.pending, color: 'F59E0B' },
+        { name: language === 'ar' ? 'غير مصنف' : 'Unclassified', value: globalStats.unclassified || 0, color: '64748B' },
     ].filter(item => item.value > 0);
 
     const barChartData = byDocType.slice(0, 8).map(row => ({
@@ -1338,7 +1340,9 @@ export const addRegisterBreakdownSlide = (
         { text: isArabic ? "معتمد\nحالي" : "Cur.\nAppr.", options: { bold: true, fill: "047857", color: "FFFFFF", align: "center", fontSize: 9 } },
         { text: isArabic ? "مرفوض\nمفتوح" : "Cur. Rej\nOpen", options: { bold: true, fill: "BE123C", color: "FFFFFF", align: "center", fontSize: 9 } },
         { text: isArabic ? "مرفوض\nمغلق" : "Cur. Rej\nClosed", options: { bold: true, fill: "881337", color: "FFFFFF", align: "center", fontSize: 9 } },
-        { text: isArabic ? "معلق\nحالي" : "Cur.\nPend.", options: { bold: true, fill: "D97706", color: "FFFFFF", align: "center", fontSize: 9 } }
+        { text: isArabic ? "مغلق\nنهائي" : "Final\nClosed", options: { bold: true, fill: "0F766E", color: "FFFFFF", align: "center", fontSize: 9 } },
+        { text: isArabic ? "معلق\nحالي" : "Cur.\nPend.", options: { bold: true, fill: "D97706", color: "FFFFFF", align: "center", fontSize: 9 } },
+        { text: isArabic ? "غير\nمصنف" : "Unclass.", options: { bold: true, fill: "64748B", color: "FFFFFF", align: "center", fontSize: 9 } }
     ];
 
     let sumRev0 = 0;
@@ -1351,7 +1355,9 @@ export const addRegisterBreakdownSlide = (
     let sumCurApp = 0;
     let sumCurRejOpen = 0;
     let sumCurRejClosed = 0;
+    let sumCurFinalClosed = 0;
     let sumCurPending = 0;
+    let sumCurUnclassified = 0;
     let sumCritical = 0;
 
     const allDataRows: any[][] = [];
@@ -1374,7 +1380,9 @@ export const addRegisterBreakdownSlide = (
         sumCurApp += (row.stats.currentApproved || 0);
         sumCurRejOpen += (row.stats.currentRejectedOpen || 0);
         sumCurRejClosed += (row.stats.currentRejectedClosed || 0);
-        sumCurPending += (row.stats.currentPending || 0);
+        sumCurFinalClosed += (row.stats.currentFinalClosed || 0);
+        sumCurPending += (row.stats.pending || 0);
+        sumCurUnclassified += (row.stats.unclassified || 0);
         sumCritical += crit;
 
         allDataRows.push([
@@ -1390,7 +1398,9 @@ export const addRegisterBreakdownSlide = (
             { text: String(row.stats.currentApproved || 0), options: { fill: bg, align: "center", bold: true, color: "047857" } },
             { text: String(row.stats.currentRejectedOpen || 0), options: { fill: bg, align: "center", color: "BE123C" } },
             { text: String(row.stats.currentRejectedClosed || 0), options: { fill: bg, align: "center", color: "881337" } },
-            { text: String(row.stats.currentPending || 0), options: { fill: bg, align: "center", color: "D97706" } }
+            { text: String(row.stats.currentFinalClosed || 0), options: { fill: bg, align: "center", color: "0F766E" } },
+            { text: String(row.stats.pending || 0), options: { fill: bg, align: "center", color: "D97706" } },
+            { text: String(row.stats.unclassified || 0), options: { fill: bg, align: "center", color: "64748B" } }
         ]);
     });
 
@@ -1408,7 +1418,9 @@ export const addRegisterBreakdownSlide = (
         { text: String(sumCurApp), options: { fill: "DDEBF7", align: "center", bold: true, color: "047857" } },
         { text: String(sumCurRejOpen), options: { fill: "DDEBF7", align: "center", bold: true, color: "BE123C" } },
         { text: String(sumCurRejClosed), options: { fill: "DDEBF7", align: "center", bold: true, color: "881337" } },
-        { text: String(sumCurPending), options: { fill: "DDEBF7", align: "center", bold: true, color: "D97706" } }
+        { text: String(sumCurFinalClosed), options: { fill: "DDEBF7", align: "center", bold: true, color: "0F766E" } },
+        { text: String(sumCurPending), options: { fill: "DDEBF7", align: "center", bold: true, color: "D97706" } },
+        { text: String(sumCurUnclassified), options: { fill: "DDEBF7", align: "center", bold: true, color: "64748B" } }
     ];
 
     // Dynamic pagination: max 11 rows fit comfortably on a single slide without clipping
@@ -1444,7 +1456,7 @@ export const addRegisterBreakdownSlide = (
 
         slide.addTable(tableRows, {
             x: 0.28, y: 1.10, w: 9.45,
-            colW: [1.35, 0.75, 0.62, 0.68, 0.68, 0.68, 0.68, 0.62, 0.68, 0.68, 0.68, 0.68, 0.62],
+            colW: [1.15, 0.58, 0.52, 0.58, 0.58, 0.58, 0.58, 0.55, 0.62, 0.58, 0.62, 0.58, 0.58, 0.52, 0.56],
             margin: [2, 2, 2, 2],
             fontSize: 9.0,
             border: { type: "solid", pt: 0.5, color: "CBD5E1" }

@@ -735,9 +735,63 @@ async function verifyPptxExecutiveAppendixLimit(): Promise<void> {
   }
 }
 
+function verifyUnclassifiedStatusVisibility(): void {
+  const row = {
+    id: 'DOC-UNCLASSIFIED-001',
+    logType: 'DOC',
+    workflowFamily: 'DOC',
+    documentType: 'DOC',
+    docNo: 'DOC-UNCLASSIFIED-001',
+    trade: 'Arch',
+    discipline: 'Arch',
+    rev: '00',
+    status: '',
+    code: '',
+    recordStatus: '',
+    workflowStage: '',
+    action: '',
+    submissionDate: '2026-06-01',
+    dueDate: '2026-06-15',
+    contractor: 'Contractor',
+    consultant: 'Consultant',
+    remarks: '',
+    isLatestRev: true,
+    isRev0: true,
+    overdue: false
+  } as SubmittalRow;
+
+  const viewModel = buildPresentationViewModel([row], null, 'presentation', {
+    monthlyStart: '2026-06-01',
+    monthlyEnd: '2026-06-30',
+    cutoffDate: '2026-06-30'
+  });
+  const snapshot = viewModel.cumulativeExecutiveOverview || viewModel.executiveOverview;
+  const detailRow = viewModel.cumulativePrimaryDetailBreakdown?.rows[0] ||
+    viewModel.primaryDetailBreakdown.rows[0];
+  const unclassifiedSegment = snapshot.statusDistribution.find(s => s.status === 'UNCLASSIFIED');
+
+  if (
+    snapshot.totalUniqueItems !== 1 ||
+    snapshot.pending !== 0 ||
+    snapshot.unclassified !== 1 ||
+    snapshot.statusReconciliationDelta !== 0 ||
+    !snapshot.statusReconciled ||
+    !unclassifiedSegment ||
+    unclassifiedSegment.count !== 1 ||
+    detailRow?.pending !== 0 ||
+    detailRow?.unclassified !== 1
+  ) {
+    throw new Error(
+      'Unclassified status must remain separate from Pending and reconcile the unique population.'
+    );
+  }
+  console.log('✔ Unclassified status remains visible as its own bucket and reconciles the executive/detail view.');
+}
+
 // Automatically execute audit suite when run directly via tsx
 async function main() {
   verifySmartExportPdfGateWiring();
+  verifyUnclassifiedStatusVisibility();
   runExecutiveNarrativeIntegrityAudit();
   await runActualNcrPptxAndPdfArtifactAudit();
   await verifyPptxExecutiveAppendixLimit();
