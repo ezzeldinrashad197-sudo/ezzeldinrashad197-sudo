@@ -618,8 +618,30 @@ async function runActualNcrPptxAndPdfArtifactAudit(): Promise<void> {
   console.log(`✔ Archived verified PPTX & PDF artifacts in evidence/certification/: ${path.basename(certPptxPath)}, ${path.basename(pdfPath)}`);
 }
 
+function verifySmartExportPdfGateWiring(): void {
+  const modalPath = path.resolve(process.cwd(), 'src/components/SmartExportModal.tsx');
+  const source = fs.readFileSync(modalPath, 'utf8');
+  const rendererCall = source.indexOf('renderPresentationPdf(viewModel');
+  const validatorCall = source.indexOf('validatePresentationPdf(pdf, viewModel', rendererCall);
+  const saveCall = source.indexOf('pdf.save(filename)', validatorCall);
+  const hasExecutiveDefault = /useState<'executive' \\| 'full'>\\('executive'\\)/.test(source);
+  const passesDeckType = /selectedSections: sectionsList,\\s*deckType,/.test(source);
+  if (
+    !source.includes("import { validatePresentationPdf } from '../analytics/pdfValidationGate'") ||
+    rendererCall < 0 ||
+    validatorCall <= rendererCall ||
+    saveCall <= validatorCall ||
+    !hasExecutiveDefault ||
+    !passesDeckType
+  ) {
+    throw new Error('SmartExportModal PDF validation/export profile wiring is incomplete.');
+  }
+  console.log('✔ SmartExportModal routes generated PDFs through the validation gate before download and defaults to executive detail.');
+}
+
 // Automatically execute audit suite when run directly via tsx
 async function main() {
+  verifySmartExportPdfGateWiring();
   runExecutiveNarrativeIntegrityAudit();
   await runActualNcrPptxAndPdfArtifactAudit();
 }
